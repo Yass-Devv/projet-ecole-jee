@@ -9,10 +9,12 @@ import java.sql.Statement;
 import com.s4m.jee.ecole.wrappers.CodeResponse;
 
 /**
- * Classe utilitaire de gestion de la connexion JDBC a la base MySQL {@code ecole} (MAMP).
+ * Classe utilitaire de gestion de la connexion JDBC a la base MySQL {@code ecole}.
  *
- * <p>Parametres de connexion : {@code jdbc:mysql://localhost:8889/ecole}, utilisateur
- * {@code root}, mot de passe {@code root}.</p>
+ * <p>L'URL, l'utilisateur et le mot de passe viennent de {@link Configuration}.</p>
+ *
+ * <p>Tomcat traite plusieurs requetes en parallele : chaque thread a donc sa propre connexion
+ * ({@link ThreadLocal}), sinon une requete pourrait fermer la connexion d'une autre.</p>
  *
  * <p>Utilisation type dans un DAO :</p>
  * <pre>
@@ -41,37 +43,36 @@ public class DBAction {
 	/** Code d'erreur MySQL : ajout / modification d'une ligne enfant vers un parent inexistant. */
 	public static final int MYSQL_FK_ENFANT = 1452;
 
-	private static final String dbPath = "jdbc:mysql://localhost:8889/ecole?useUnicode=true&characterEncoding=UTF-8";
-	private static final String user = "root";
-	private static final String password = "root";
-	private static Connection con = null;
-	private static Statement stm = null;
-	private static ResultSet res = null;
-	private static int erreur;
+	private static final ThreadLocal<Connection> con = new ThreadLocal<>();
+	private static final ThreadLocal<Statement> stm = new ThreadLocal<>();
+	private static final ThreadLocal<ResultSet> res = new ThreadLocal<>();
+	private static final ThreadLocal<Integer> erreur = ThreadLocal.withInitial(() -> 0);
 
 	/** Classe utilitaire : toutes les methodes sont statiques. */
 	public DBAction() {
 	}
 
 	/**
-	 * Ouvre la connexion a la base MAMP.
+	 * Ouvre la connexion a la base pour le thread courant.
 	 *
 	 * @return {@code null} si la connexion est etablie, sinon l'exception rencontree.
 	 *         Dans ce dernier cas {@code con} et {@code stm} sont remis a {@code null} :
 	 *         les DAO doivent tester ce retour avant d'utiliser {@link #getCon()}.
 	 */
 	public static Exception DBConnexion() {
+		String url = Configuration.lire(Configuration.DB_URL);
 		try {
-			Class.forName("com.mysql.jdbc.Driver");
-			con = DriverManager.getConnection(dbPath, user, password);
-			stm = con.createStatement();
-			erreur = 0;
+			Class.forName("com.mysql.cj.jdbc.Driver");
+			con.set(DriverManager.getConnection(url, Configuration.lire(Configuration.DB_USER),
+					Configuration.lire(Configuration.DB_PASSWORD)));
+			stm.set(con.get().createStatement());
+			erreur.set(0);
 			return null;
 		} catch (Exception e) {
-			System.out.println("ERROR in Connexion to " + dbPath + " :" + e.getMessage());
+			System.out.println("ERROR in Connexion to " + url + " :" + e.getMessage());
 			// on ne garde pas une ancienne connexion fermee / invalide
 			DBClose();
-			erreur = -1;
+			erreur.set(-1);
 			return e;
 		}
 	}
@@ -84,20 +85,20 @@ public class DBAction {
 	 */
 	public static int DBClose() {
 		try {
-			if (stm != null) {
-				stm.close();
+			if (stm.get() != null) {
+				stm.get().close();
 			}
-			if (con != null) {
-				con.close();
+			if (con.get() != null) {
+				con.get().close();
 			}
 		} catch (Exception e) {
-			System.out.println("ERROR in Connexion closure to " + dbPath + " : " + e.getMessage());
+			System.out.println("ERROR in Connexion closure : " + e.getMessage());
 		} finally {
-			stm = null;
-			con = null;
+			stm.remove();
+			con.remove();
 		}
 
-		return erreur;
+		return erreur.get();
 	}
 
 	/**
@@ -128,7 +129,7 @@ public class DBAction {
 	 * @return la connexion ouverte par {@link #DBConnexion()}, ou {@code null} si aucune
 	 */
 	public static Connection getCon() {
-		return con;
+		return con.get();
 	}
 
 	/**
@@ -137,7 +138,7 @@ public class DBAction {
 	 * @param con la nouvelle connexion
 	 */
 	public static void setCon(Connection con) {
-		DBAction.con = con;
+		DBAction.con.set(con);
 	}
 
 	/**
@@ -146,7 +147,7 @@ public class DBAction {
 	 * @return le statement cree a l'ouverture de la connexion, ou {@code null} si aucun
 	 */
 	public static Statement getStm() {
-		return stm;
+		return stm.get();
 	}
 
 	/**
@@ -155,7 +156,7 @@ public class DBAction {
 	 * @param stm le nouveau statement
 	 */
 	public static void setStm(Statement stm) {
-		DBAction.stm = stm;
+		DBAction.stm.set(stm);
 	}
 
 	/**
@@ -164,7 +165,7 @@ public class DBAction {
 	 * @return le ResultSet memorise, ou {@code null}
 	 */
 	public static ResultSet getRes() {
-		return res;
+		return res.get();
 	}
 
 	/**
@@ -173,6 +174,6 @@ public class DBAction {
 	 * @param res le ResultSet a memoriser
 	 */
 	public static void setRes(ResultSet res) {
-		DBAction.res = res;
+		DBAction.res.set(res);
 	}
 }
