@@ -126,12 +126,13 @@ class UvDaoTest {
 	}
 
 	@Test
-	@DisplayName("deleteUvByCode : UV avec des inscrits -> CONTRAINTE_FK (MySQL 1451)")
+	@DisplayName("deleteUvByCode : les inscriptions partent en cascade, l'eleve reste")
 	void deleteUvReferencee() {
 		assertEquals(1, EleveDao.setEleve(new Eleve(ELEVE, 0, "JUnit Etudiant", 21, "x")));
 		assertEquals(1, InscritDao.setInscrit(new Inscrit(CODE, ELEVE, null)));
-		assertEquals(CodeResponse.CONTRAINTE_FK, UvDao.deleteUvByCode(CODE));
-		assertEquals(CodeResponse.SUCCES, UvDao.getUvByCode(CODE).getCodeResponse(), "l'UV doit etre conservee");
+		assertEquals(1, UvDao.deleteUvByCode(CODE));
+		assertEquals(CodeResponse.AUCUN_RESULTAT, InscritDao.getInscritsByEleve(ELEVE).getCodeResponse());
+		assertEquals(CodeResponse.SUCCES, EleveDao.getEleveByNum(ELEVE).getCodeResponse());
 	}
 
 	@Test

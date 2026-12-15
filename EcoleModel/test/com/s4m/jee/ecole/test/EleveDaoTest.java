@@ -151,28 +151,35 @@ class EleveDaoTest {
 	}
 
 	@Test
-	@DisplayName("deleteEleveByNum : eleve reference par un livre -> CONTRAINTE_FK (MySQL 1451)")
+	@DisplayName("deleteEleveByNum : le livre emprunte redevient disponible")
 	void deleteEleveReferenceParLivre() {
-		assertEquals(1, LivreDao.setLivre(new Livre(LIVRE, NUM, "Livre JUnit", null)));
-		assertEquals(CodeResponse.CONTRAINTE_FK, EleveDao.deleteEleveByNum(NUM));
-		assertEquals(CodeResponse.SUCCES, EleveDao.getEleveByNum(NUM).getCodeResponse(), "l'eleve doit etre conserve");
+		assertEquals(1, LivreDao.setLivre(new Livre(LIVRE, null, "Livre JUnit", null)));
+		assertEquals(1, LivreDao.emprunter(LIVRE, NUM));
+		assertEquals(1, EleveDao.deleteEleveByNum(NUM));
+		Livre livre = LivreDao.getLivreByCote(LIVRE).getLivre();
+		assertNotNull(livre, "le livre doit etre conserve");
+		assertNull(livre.getNum());
+		assertNull(livre.getDatepret());
 	}
 
 	@Test
-	@DisplayName("deleteEleveByNum : eleve reference par une inscription -> CONTRAINTE_FK")
+	@DisplayName("deleteEleveByNum : les inscriptions sont supprimees en cascade, pas l'UV")
 	void deleteEleveReferenceParInscription() {
 		assertEquals(1, UvDao.setUv(new Uv(UV, 10, null)));
 		assertEquals(1, InscritDao.setInscrit(new Inscrit(UV, NUM, null)));
-		assertEquals(CodeResponse.CONTRAINTE_FK, EleveDao.deleteEleveByNum(NUM));
-		assertEquals(CodeResponse.SUCCES, EleveDao.getEleveByNum(NUM).getCodeResponse());
+		assertEquals(1, EleveDao.deleteEleveByNum(NUM));
+		assertEquals(CodeResponse.AUCUN_RESULTAT, InscritDao.getInscritsByUv(UV).getCodeResponse());
+		assertEquals(CodeResponse.SUCCES, UvDao.getUvByCode(UV).getCodeResponse());
 	}
 
 	@Test
-	@DisplayName("deleteEleveByNum : eleve occupant d'une chambre (chambre.num) -> CONTRAINTE_FK")
+	@DisplayName("deleteEleveByNum : la place en chambre est liberee")
 	void deleteEleveOccupantChambre() {
 		assertEquals(1, ChambreDao.updateOccupantChambre(CHAMBRE, NUM));
-		assertEquals(CodeResponse.CONTRAINTE_FK, EleveDao.deleteEleveByNum(NUM));
-		assertEquals(CodeResponse.SUCCES, EleveDao.getEleveByNum(NUM).getCodeResponse());
+		assertEquals(1, EleveDao.deleteEleveByNum(NUM));
+		Chambre chambre = ChambreDao.getChambreByNo(CHAMBRE).getChambre();
+		assertNull(chambre.getNum());
+		assertEquals(0, chambre.getOccupants());
 	}
 
 	@Test

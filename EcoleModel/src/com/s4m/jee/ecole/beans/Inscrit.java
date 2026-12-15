@@ -14,6 +14,11 @@ public class Inscrit {
 	/** Note obtenue, {@code null} si pas encore notee. */
 	private Double note;
 
+	/** Nom de l'eleve (renseigne a la lecture). */
+	private String nomEleve;
+	/** Intitule de l'UV (renseigne a la lecture). */
+	private String intituleUv;
+
 	/** Construit une inscription vide. */
 	public Inscrit() {
 	}
@@ -83,6 +88,43 @@ public class Inscrit {
 	 */
 	public void setNote(Double note) {
 		this.note = note;
+	}
+
+
+	/**
+	 * Retourne le nom de l'eleve.
+	 *
+	 * @return le nom de l'eleve
+	 */
+	public String getNomEleve() {
+		return nomEleve;
+	}
+
+	/**
+	 * Modifie le nom de l'eleve.
+	 *
+	 * @param nomEleve nouvelle valeur
+	 */
+	public void setNomEleve(String nomEleve) {
+		this.nomEleve = nomEleve;
+	}
+
+	/**
+	 * Retourne l'intitule de l'UV.
+	 *
+	 * @return l'intitule de l'UV
+	 */
+	public String getIntituleUv() {
+		return intituleUv;
+	}
+
+	/**
+	 * Modifie l'intitule de l'UV.
+	 *
+	 * @param intituleUv nouvelle valeur
+	 */
+	public void setIntituleUv(String intituleUv) {
+		this.intituleUv = intituleUv;
 	}
 
 	/**

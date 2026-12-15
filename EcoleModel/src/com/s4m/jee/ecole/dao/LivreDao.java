@@ -1,14 +1,9 @@
 package com.s4m.jee.ecole.dao;
 
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Types;
-import java.util.ArrayList;
-import java.util.List;
 
 import com.s4m.jee.ecole.beans.Livre;
-import com.s4m.jee.ecole.utils.DBAction;
 import com.s4m.jee.ecole.wrappers.CodeResponse;
 import com.s4m.jee.ecole.wrappers.LivreWrap;
 import com.s4m.jee.ecole.wrappers.LivresWrap;
@@ -20,74 +15,25 @@ import com.s4m.jee.ecole.wrappers.LivresWrap;
  * {@code codeResponse} vaut 1 (trouve), 0 (aucun resultat) ou un code negatif (erreur).</p>
  *
  * <p><b>Ecritures</b> : retournent le nombre de lignes affectees (0 si aucune ligne ne
- * correspondait) ou un code negatif : {@link CodeResponse#ERREUR_SQL},
- * {@link CodeResponse#ERREUR_CONNEXION}, {@link CodeResponse#DOUBLON},
- * {@link CodeResponse#CONTRAINTE_FK} ou {@link CodeResponse#ERREUR_TECHNIQUE}.</p>
+ * correspondait) ou un code negatif de {@link CodeResponse}.</p>
  *
- * <p>Contrainte : {@code livre.num} (emprunteur) reference {@code eleve.num}.</p>
+ * <p>{@code livre.num} est l'emprunteur actuel ; chaque pret est aussi conserve dans la table
+ * {@code emprunt} (voir {@link EmpruntDao}).</p>
  */
 public class LivreDao {
+
+	private static final String SELECT = "SELECT * FROM livre";
 
 	/** Classe utilitaire : toutes les methodes sont statiques. */
 	public LivreDao() {
 	}
 
-	// lecture d'une ligne
 	private static Livre mapLivre(ResultSet rs) throws SQLException {
 		return new Livre(rs.getString("cote"), rs.getString("num"), rs.getString("titre"), rs.getDate("datepret"));
 	}
 
-	// lecture d'un seul livre : 1 = trouvé, 0 = aucun résultat, < 0 = erreur
-	private static LivreWrap getUn(String query, String nomMethode, Object... params) {
-		if (DBAction.DBConnexion() != null) {
-			return new LivreWrap(null, CodeResponse.ERREUR_CONNEXION);
-		}
-		try (PreparedStatement ps = DBAction.getCon().prepareStatement(query)) {
-			for (int i = 0; i < params.length; i++) {
-				ps.setObject(i + 1, params[i]);
-			}
-			try (ResultSet rs = ps.executeQuery()) {
-				if (rs.next()) {
-					return new LivreWrap(mapLivre(rs), CodeResponse.SUCCES);
-				}
-				return new LivreWrap(null, CodeResponse.AUCUN_RESULTAT);
-			}
-		} catch (SQLException e) {
-			System.out.println("Erreur " + nomMethode + " : " + e.getMessage());
-			return new LivreWrap(null, CodeResponse.ERREUR_SQL);
-		} catch (RuntimeException e) {
-			System.out.println("Erreur technique " + nomMethode + " : " + e);
-			return new LivreWrap(null, CodeResponse.ERREUR_TECHNIQUE);
-		} finally {
-			DBAction.DBClose();
-		}
-	}
-
-	// lecture d'une liste : 1 = liste non vide, 0 = liste vide, < 0 = erreur (liste null)
-	private static LivresWrap getListe(String query, String nomMethode, Object... params) {
-		if (DBAction.DBConnexion() != null) {
-			return new LivresWrap(null, CodeResponse.ERREUR_CONNEXION);
-		}
-		try (PreparedStatement ps = DBAction.getCon().prepareStatement(query)) {
-			for (int i = 0; i < params.length; i++) {
-				ps.setObject(i + 1, params[i]);
-			}
-			List<Livre> liste = new ArrayList<>();
-			try (ResultSet rs = ps.executeQuery()) {
-				while (rs.next()) {
-					liste.add(mapLivre(rs));
-				}
-			}
-			return new LivresWrap(liste, liste.isEmpty() ? CodeResponse.AUCUN_RESULTAT : CodeResponse.SUCCES);
-		} catch (SQLException e) {
-			System.out.println("Erreur " + nomMethode + " : " + e.getMessage());
-			return new LivresWrap(null, CodeResponse.ERREUR_SQL);
-		} catch (RuntimeException e) {
-			System.out.println("Erreur technique " + nomMethode + " : " + e);
-			return new LivresWrap(null, CodeResponse.ERREUR_TECHNIQUE);
-		} finally {
-			DBAction.DBClose();
-		}
+	private static LivresWrap getListe(String nom, String suite, Object... params) {
+		return RequeteSql.liste(nom, LivreDao::mapLivre, LivresWrap::new, SELECT + suite, params);
 	}
 
 	/**
@@ -97,75 +43,76 @@ public class LivreDao {
 	 * @return wrapper : code 1 et le livre si trouve, 0 si inexistant, negatif en cas d'erreur
 	 */
 	public static LivreWrap getLivreByCote(String cote) {
-		return getUn("SELECT * FROM livre WHERE cote = ?", "getLivreByCote", cote);
+		return RequeteSql.un("getLivreByCote", LivreDao::mapLivre, LivreWrap::new, SELECT + " WHERE cote = ?", cote);
 	}
 
 	/**
-	 * Recherche les livres empruntes par un eleve.
+	 * Recherche les livres actuellement empruntes par un eleve.
 	 *
 	 * @param num numero de l'eleve emprunteur
-	 * @return wrapper : code 1 et la liste si au moins un livre, 0 et liste vide sinon,
-	 *         negatif et liste {@code null} en cas d'erreur
+	 * @return wrapper de liste (code 1, 0 ou negatif)
 	 */
 	public static LivresWrap getLivresByEleve(String num) {
-		return getListe("SELECT * FROM livre WHERE num = ?", "getLivresByEleve", num);
+		return getListe("getLivresByEleve", " WHERE num = ? ORDER BY titre", num);
 	}
 
 	/**
-	 * Supprime un livre par sa cote.
+	 * Retourne les livres disponibles (non empruntes).
 	 *
-	 * @param cote cote du livre
-	 * @return 1 si supprime, 0 si inexistant, code negatif en cas d'erreur
+	 * @return wrapper de liste (code 1, 0 ou negatif)
 	 */
-	public static int deleteLivreByCote(String cote) {
-		if (DBAction.DBConnexion() != null) {
-			return CodeResponse.ERREUR_CONNEXION;
-		}
-		try (PreparedStatement ps = DBAction.getCon().prepareStatement("DELETE FROM livre WHERE cote = ?")) {
-			ps.setString(1, cote);
-			return ps.executeUpdate();
-		} catch (SQLException e) {
-			return DBAction.codeErreur(e, "deleteLivreByCote");
-		} catch (RuntimeException e) {
-			System.out.println("Erreur technique deleteLivreByCote : " + e);
-			return CodeResponse.ERREUR_TECHNIQUE;
-		} finally {
-			DBAction.DBClose();
-		}
+	public static LivresWrap getLivresDisponibles() {
+		return rechercherLivres(null, "disponible", null, false);
 	}
 
 	/**
-	 * Enregistre un emprunt (date du pret = date du jour) ou un retour de livre.
+	 * Retourne tous les livres.
 	 *
-	 * @param cote cote du livre
-	 * @param num  numero de l'eleve emprunteur ({@code null} ou vide pour un retour)
-	 * @return 1 si mis a jour, 0 si livre inexistant, {@link CodeResponse#CONTRAINTE_FK} si
-	 *         l'eleve n'existe pas, autre code negatif en cas d'erreur
+	 * @return wrapper de liste (code 1, 0 ou negatif)
 	 */
-	public static int updateEmprunteurLivre(String cote, String num) {
-		if (DBAction.DBConnexion() != null) {
-			return CodeResponse.ERREUR_CONNEXION;
-		}
-		boolean retour = num == null || num.trim().isEmpty();
-		String sql = retour
-				? "UPDATE livre SET num = NULL, datepret = NULL WHERE cote = ?"
-				: "UPDATE livre SET num = ?, datepret = CURRENT_DATE WHERE cote = ?";
-		try (PreparedStatement ps = DBAction.getCon().prepareStatement(sql)) {
-			if (retour) {
-				ps.setString(1, cote);
-			} else {
-				ps.setString(1, num);
-				ps.setString(2, cote);
-			}
-			return ps.executeUpdate();
-		} catch (SQLException e) {
-			return DBAction.codeErreur(e, "updateEmprunteurLivre");
-		} catch (RuntimeException e) {
-			System.out.println("Erreur technique updateEmprunteurLivre : " + e);
-			return CodeResponse.ERREUR_TECHNIQUE;
-		} finally {
-			DBAction.DBClose();
-		}
+	public static LivresWrap getAllLivres() {
+		return rechercherLivres(null, null, null, false);
+	}
+
+	/**
+	 * Recherche les livres dont la cote ou le titre contient un texte.
+	 *
+	 * @param texte       texte recherche (vide = tous)
+	 * @param etat        {@code disponible}, {@code emprunte}, ou autre valeur pour tous
+	 * @param tri         colonne de tri : titre (defaut), cote, num ou datepret
+	 * @param decroissant {@code true} pour l'ordre inverse
+	 * @return wrapper de liste (code 1, 0 ou negatif)
+	 */
+	public static LivresWrap rechercherLivres(String texte, String etat, String tri, boolean decroissant) {
+		String motif = RequeteSql.contient(texte);
+		String filtre = "disponible".equals(etat) ? " AND num IS NULL"
+				: "emprunte".equals(etat) ? " AND num IS NOT NULL" : "";
+		return getListe("rechercherLivres", " WHERE (cote LIKE ? OR titre LIKE ?)" + filtre
+				+ RequeteSql.trier(tri, decroissant, "titre", "cote", "num", "datepret"), motif, motif);
+	}
+
+	/**
+	 * Ajoute un livre. Un emprunteur ou une date {@code null} sont enregistres comme {@code NULL}.
+	 *
+	 * @param l livre a ajouter
+	 * @return 1 si ajoute, {@link CodeResponse#DOUBLON} si la cote existe deja,
+	 *         {@link CodeResponse#CONTRAINTE_FK} si l'emprunteur n'existe pas, autre code negatif sinon
+	 */
+	public static int setLivre(Livre l) {
+		return RequeteSql.ecrire("setLivre", "INSERT INTO livre (cote, num, titre, datepret) VALUES (?, ?, ?, ?)",
+				l.getCote(), RequeteSql.nullSiVide(l.getNum()), l.getTitre(), l.getDatepret());
+	}
+
+	/**
+	 * Modifie la cote et le titre d'un livre.
+	 *
+	 * @param cote cote actuelle
+	 * @param l    nouvelles valeurs (une nouvelle cote est repercutee sur l'historique)
+	 * @return 1 si modifie, 0 si inexistant, {@link CodeResponse#DOUBLON} si la cote est deja prise
+	 */
+	public static int updateLivre(String cote, Livre l) {
+		return RequeteSql.ecrire("updateLivre", "UPDATE livre SET cote = ?, titre = ? WHERE cote = ?", l.getCote(),
+				l.getTitre(), cote);
 	}
 
 	/**
@@ -176,76 +123,64 @@ public class LivreDao {
 	 * @return 1 si mis a jour, 0 si livre inexistant, code negatif en cas d'erreur
 	 */
 	public static int updateTitreLivre(String cote, String titre) {
-		if (DBAction.DBConnexion() != null) {
-			return CodeResponse.ERREUR_CONNEXION;
-		}
-		try (PreparedStatement ps = DBAction.getCon().prepareStatement("UPDATE livre SET titre = ? WHERE cote = ?")) {
-			ps.setString(1, titre);
-			ps.setString(2, cote);
-			return ps.executeUpdate();
-		} catch (SQLException e) {
-			return DBAction.codeErreur(e, "updateTitreLivre");
-		} catch (RuntimeException e) {
-			System.out.println("Erreur technique updateTitreLivre : " + e);
-			return CodeResponse.ERREUR_TECHNIQUE;
-		} finally {
-			DBAction.DBClose();
-		}
+		return RequeteSql.ecrire("updateTitreLivre", "UPDATE livre SET titre = ? WHERE cote = ?", titre, cote);
 	}
 
 	/**
-	 * Ajoute un livre. Un emprunteur ou une date {@code null} sont enregistres comme {@code NULL}.
+	 * Enregistre un emprunt (eleve renseigne) ou un retour (eleve vide).
 	 *
-	 * @param l livre a ajouter
-	 * @return 1 si ajoute, {@link CodeResponse#DOUBLON} si la cote existe deja,
-	 *         {@link CodeResponse#CONTRAINTE_FK} si l'emprunteur n'existe pas,
-	 *         autre code negatif en cas d'erreur
+	 * @param cote cote du livre
+	 * @param num  numero de l'eleve emprunteur ({@code null} ou vide pour un retour)
+	 * @return resultat de {@link #emprunter} ou de {@link #rendre}
 	 */
-	public static int setLivre(Livre l) {
-		if (DBAction.DBConnexion() != null) {
-			return CodeResponse.ERREUR_CONNEXION;
-		}
-		try (PreparedStatement ps = DBAction.getCon().prepareStatement("INSERT INTO livre (cote, num, titre, datepret) VALUES (?, ?, ?, ?)")) {
-			ps.setString(1, l.getCote());
-			if (l.getNum() == null || l.getNum().trim().isEmpty()) {
-				ps.setNull(2, Types.VARCHAR);
-			} else {
-				ps.setString(2, l.getNum());
+	public static int updateEmprunteurLivre(String cote, String num) {
+		return RequeteSql.nullSiVide(num) == null ? rendre(cote) : emprunter(cote, num);
+	}
+
+	/**
+	 * Prete un livre disponible et l'ajoute a l'historique. Le livre est verrouille pendant la
+	 * transaction : il ne peut pas etre emprunte deux fois en meme temps.
+	 *
+	 * @param cote cote du livre
+	 * @param num  numero de l'eleve
+	 * @return 1 si prete, 0 si livre inexistant, {@link CodeResponse#CONFLIT} s'il est deja emprunte,
+	 *         {@link CodeResponse#CONTRAINTE_FK} si l'eleve n'existe pas
+	 */
+	public static int emprunter(String cote, String num) {
+		return RequeteSql.transaction("emprunter", con -> {
+			String[] emprunteur = RequeteSql.valeur(con, "SELECT num FROM livre WHERE cote = ? FOR UPDATE", cote);
+			if (emprunteur == null) {
+				return CodeResponse.AUCUN_RESULTAT;
 			}
-			ps.setString(3, l.getTitre());
-			if (l.getDatepret() == null) {
-				ps.setNull(4, Types.DATE);
-			} else {
-				ps.setDate(4, l.getDatepret());
+			if (emprunteur[0] != null) {
+				return CodeResponse.CONFLIT;
 			}
-			return ps.executeUpdate();
-		} catch (SQLException e) {
-			return DBAction.codeErreur(e, "setLivre");
-		} catch (RuntimeException e) {
-			System.out.println("Erreur technique setLivre : " + e);
-			return CodeResponse.ERREUR_TECHNIQUE;
-		} finally {
-			DBAction.DBClose();
-		}
+			RequeteSql.executer(con, "UPDATE livre SET num = ?, datepret = NOW() WHERE cote = ?", num, cote);
+			return RequeteSql.executer(con, "INSERT INTO emprunt (cote, num) VALUES (?, ?)", cote, num);
+		});
 	}
 
 	/**
-	 * Retourne les livres disponibles (non empruntes).
+	 * Enregistre le retour d'un livre et cloture l'emprunt dans l'historique.
 	 *
-	 * @return wrapper : code 1 et la liste si au moins un livre, 0 et liste vide sinon,
-	 *         negatif et liste {@code null} en cas d'erreur
+	 * @param cote cote du livre
+	 * @return 1 si le livre existe, 0 sinon, code negatif en cas d'erreur
 	 */
-	public static LivresWrap getLivresDisponibles() {
-		return getListe("SELECT * FROM livre WHERE num IS NULL", "getLivresDisponibles");
+	public static int rendre(String cote) {
+		return RequeteSql.transaction("rendre", con -> {
+			RequeteSql.executer(con, "UPDATE emprunt SET date_retour = NOW() WHERE cote = ? AND date_retour IS NULL",
+					cote);
+			return RequeteSql.executer(con, "UPDATE livre SET num = NULL, datepret = NULL WHERE cote = ?", cote);
+		});
 	}
 
 	/**
-	 * Retourne tous les livres.
+	 * Supprime un livre et son historique d'emprunts ({@code ON DELETE CASCADE}).
 	 *
-	 * @return wrapper : code 1 et la liste si au moins un livre, 0 et liste vide sinon,
-	 *         negatif et liste {@code null} en cas d'erreur
+	 * @param cote cote du livre
+	 * @return 1 si supprime, 0 si inexistant, code negatif en cas d'erreur
 	 */
-	public static LivresWrap getAllLivres() {
-		return getListe("SELECT * FROM livre", "getAllLivres");
+	public static int deleteLivreByCote(String cote) {
+		return RequeteSql.ecrire("deleteLivreByCote", "DELETE FROM livre WHERE cote = ?", cote);
 	}
 }
