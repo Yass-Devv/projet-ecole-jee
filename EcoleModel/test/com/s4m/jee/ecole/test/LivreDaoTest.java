@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import com.s4m.jee.ecole.beans.Eleve;
 import com.s4m.jee.ecole.beans.Livre;
 import com.s4m.jee.ecole.dao.EleveDao;
+import com.s4m.jee.ecole.dao.EmpruntDao;
 import com.s4m.jee.ecole.dao.LivreDao;
 import com.s4m.jee.ecole.wrappers.CodeResponse;
 import com.s4m.jee.ecole.wrappers.LivreWrap;
@@ -128,11 +129,26 @@ class LivreDaoTest {
 	}
 
 	@Test
-	@DisplayName("deleteEleveByNum : eleve emprunteur d'un livre -> CONTRAINTE_FK (MySQL 1451)")
-	void deleteEleveEmprunteur() {
+	@DisplayName("emprunter : un livre deja emprunte est refuse (CONFLIT)")
+	void doubleEmprunt() {
 		assertEquals(1, LivreDao.updateEmprunteurLivre(COTE, LECTEUR));
-		assertEquals(CodeResponse.CONTRAINTE_FK, EleveDao.deleteEleveByNum(LECTEUR));
-		assertEquals(CodeResponse.SUCCES, EleveDao.getEleveByNum(LECTEUR).getCodeResponse(), "l'eleve doit etre conserve");
+		assertEquals(CodeResponse.CONFLIT, LivreDao.emprunter(COTE, LECTEUR));
+		assertEquals(1, EmpruntDao.getEmpruntsByLivre(COTE).getValeur().size(), "un seul emprunt enregistre");
+	}
+
+	@Test
+	@DisplayName("Historique : l'emprunt est ouvert, cloture au retour, et suit un changement de cote")
+	void historique() {
+		assertEquals(CodeResponse.AUCUN_RESULTAT, EmpruntDao.getEmpruntsByLivre(COTE).getCodeResponse());
+		assertEquals(1, LivreDao.emprunter(COTE, LECTEUR));
+		assertNull(EmpruntDao.getEmpruntsByLivre(COTE).getValeur().get(0).getDateRetour());
+		assertEquals(1, LivreDao.rendre(COTE));
+		assertNotNull(EmpruntDao.getEmpruntsByEleve(LECTEUR).getValeur().get(0).getDateRetour());
+
+		assertEquals(1, LivreDao.updateLivre(COTE, new Livre(COTE_NOUVELLE, null, "Nouveau titre", null)));
+		assertEquals(1, EmpruntDao.getEmpruntsByLivre(COTE_NOUVELLE).getValeur().size());
+		assertEquals(1, LivreDao.deleteLivreByCote(COTE_NOUVELLE));
+		assertEquals(CodeResponse.AUCUN_RESULTAT, EmpruntDao.getEmpruntsByEleve(LECTEUR).getCodeResponse());
 	}
 
 	@Test

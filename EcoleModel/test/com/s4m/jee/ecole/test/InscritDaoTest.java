@@ -118,11 +118,19 @@ class InscritDaoTest {
 	}
 
 	@Test
-	@DisplayName("Suppression d'un eleve ou d'une UV references par une inscription -> CONTRAINTE_FK (MySQL 1451)")
+	@DisplayName("Suppression de l'eleve : ses inscriptions partent en cascade, l'UV reste")
 	void suppressionParentsReferences() {
-		assertEquals(CodeResponse.CONTRAINTE_FK, EleveDao.deleteEleveByNum(ELEVE));
-		assertEquals(CodeResponse.CONTRAINTE_FK, UvDao.deleteUvByCode(UV));
-		assertEquals(CodeResponse.SUCCES, InscritDao.getInscrit(UV, ELEVE).getCodeResponse(), "l'inscription doit etre conservee");
+		assertEquals(1, EleveDao.deleteEleveByNum(ELEVE));
+		assertEquals(CodeResponse.AUCUN_RESULTAT, InscritDao.getInscrit(UV, ELEVE).getCodeResponse());
+		assertEquals(CodeResponse.SUCCES, UvDao.getUvByCode(UV).getCodeResponse());
+	}
+
+	@Test
+	@DisplayName("setInscrit : UV pleine -> COMPLET, et l'insertion est annulee")
+	void uvPleine() {
+		assertEquals(1, UvDao.updateUv(UV, new Uv(UV, 10, null, "JUnit", 3, 1)));
+		assertEquals(CodeResponse.COMPLET, InscritDao.setInscrit(new Inscrit(UV, ELEVE_SANS_INSCRIPTION, null)));
+		assertEquals(CodeResponse.AUCUN_RESULTAT, InscritDao.getInscrit(UV, ELEVE_SANS_INSCRIPTION).getCodeResponse());
 	}
 
 	@Test

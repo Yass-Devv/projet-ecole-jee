@@ -151,11 +151,11 @@ class ChambreDaoTest {
 	}
 
 	@Test
-	@DisplayName("deleteChambreByNo : chambre referencee par eleve.no -> CONTRAINTE_FK (MySQL 1451)")
+	@DisplayName("deleteChambreByNo : l'occupant est conserve, sans chambre")
 	void deleteChambreReferencee() {
 		assertEquals(1, EleveDao.setEleve(new Eleve(RESIDENT, CHAMBRE, "JUnit Resident", 22, "x")));
-		assertEquals(CodeResponse.CONTRAINTE_FK, ChambreDao.deleteChambreByNo(CHAMBRE));
-		assertEquals(CodeResponse.SUCCES, ChambreDao.getChambreByNo(CHAMBRE).getCodeResponse(), "la chambre doit etre conservee");
+		assertEquals(1, ChambreDao.deleteChambreByNo(CHAMBRE));
+		assertEquals(0, EleveDao.getEleveByNum(RESIDENT).getEleve().getNo());
 	}
 
 	@Test
