@@ -1,0 +1,50 @@
+name: Vérification
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 -ptest"
+          --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Créer la base
+        run: mysql -h127.0.0.1 -uroot -ptest < EcoleModel/sql/ecole.sql
+      - name: Compiler, tester et créer le WAR
+        run: mvn -B verify
+        env:
+          ECOLE_DB_URL: jdbc:mysql://127.0.0.1:3306/ecole?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
+          ECOLE_DB_USER: root
+          ECOLE_DB_PASSWORD: test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EcoleInterface
+          path: EcoleInterface/target/EcoleInterface.war
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Démarrer l'application et vérifier la page de connexion
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait --wait-timeout 240
+          curl -fsS http://localhost:8080/EcoleInterface/Connexion | grep -q "Se connecter"
