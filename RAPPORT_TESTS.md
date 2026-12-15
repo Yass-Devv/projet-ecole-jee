@@ -62,4 +62,4 @@ python3 recette/recette.py http://localhost:8080/EcoleInterface
 
 - Pas de mesure de la couverture de code.
 - Pas de test de charge ; la concurrence est testée sur l'affectation des chambres.
-- L'affichage a été contrôlé à la main dans Chrome, en largeur d'ordinateur et de téléphone.
+- L'affichage a été contrôlé visuellement sur des captures de Chrome, en largeur d'ordinateur et de téléphone.
