@@ -12,9 +12,9 @@ import java.sql.Statement;
 
 public class DBAction {
 
-	private static final String dbPath = "jdbc:mysql://localhost:8889/ecole?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+	private static final String dbPath = "jdbc:mysql://localhost:8889/ecole"; //?useUnicode=true&characterEncoding=UTF-8";
 	private static final String user = "root";
-	private static final String password = "";
+	private static final String password = "root";
 	private static Connection con = null;
 	private static Statement stm = null;
 	private static ResultSet res = null;
@@ -22,7 +22,7 @@ public class DBAction {
 
 	public static Exception DBConnexion() {
 		try {
-			Class.forName("com.mysql.cj.jdbc.Driver");
+			Class.forName("com.mysql.jdbc.Driver");
 			con = DriverManager.getConnection(dbPath, user, password);
 			stm = con.createStatement();
 			return null;
