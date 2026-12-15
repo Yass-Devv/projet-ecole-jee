@@ -20,6 +20,11 @@ public class LivreTest {
 		return b ? "SUCCÈS" : "ÉCHEC";
 	}
 
+	/**
+	 * Lance les essais.
+	 *
+	 * @param args non utilisé
+	 */
 	public static void main(String[] args) {
 		System.out.println("========== TEST LIVRE DAO ==========");
 
