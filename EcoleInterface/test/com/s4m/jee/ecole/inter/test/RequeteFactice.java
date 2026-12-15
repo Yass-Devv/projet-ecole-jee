@@ -10,6 +10,10 @@ import javax.servlet.ServletConfig;
 import javax.servlet.ServletContext;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+
+import com.s4m.jee.ecole.beans.Utilisateur;
+import com.s4m.jee.ecole.inter.securite.SessionUtil;
 
 /**
  * Doublures de test (sans conteneur ni base de donnees) des objets de l'API Servlet,
@@ -25,6 +29,14 @@ final class RequeteFactice {
 	final Map<String, String> parametres = new HashMap<>();
 	/** Attributs poses sur la requete. */
 	final Map<String, Object> attributs = new HashMap<>();
+	/** Attributs de la session ; {@code null} si aucune session n'est ouverte. */
+	Map<String, Object> session;
+	/** Methode HTTP simulee. */
+	String methode = "GET";
+	/** Chemin de la servlet simulee. */
+	String chemin = "/ControleurPrincipal";
+	/** Code HTTP de la reponse. */
+	int statut = HttpServletResponse.SC_OK;
 	/** Page cible du dernier forward ({@code null} si aucun). */
 	String pageForward;
 	/** URL de la derniere redirection ({@code null} si aucune). */
@@ -42,6 +54,43 @@ final class RequeteFactice {
 			r.parametres.put(couples[i], couples[i + 1]);
 		}
 		return r;
+	}
+
+	/**
+	 * Connecte un utilisateur.
+	 *
+	 * @param role role du compte
+	 * @return cette requete
+	 */
+	RequeteFactice connecte(String role) {
+		session = new HashMap<>();
+		session.put(SessionUtil.UTILISATEUR, new Utilisateur(1, "testeur", "", role, null));
+		session.put(SessionUtil.CSRF, "jeton");
+		return this;
+	}
+
+	/** @return cette requete, envoyee en POST */
+	RequeteFactice post() {
+		methode = "POST";
+		return this;
+	}
+
+	private HttpSession session() {
+		return (HttpSession) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { HttpSession.class },
+				(proxy, m, args) -> {
+					switch (m.getName()) {
+					case "getAttribute":
+						return session.get((String) args[0]);
+					case "setAttribute":
+						session.put((String) args[0], args[1]);
+						return null;
+					case "invalidate":
+						session = null;
+						return null;
+					default:
+						return defaut(m.getReturnType());
+					}
+				});
 	}
 
 	/** @return la requete HTTP simulee */
@@ -66,7 +115,17 @@ final class RequeteFactice {
 					case "getContextPath":
 						return CONTEXTE;
 					case "getMethod":
-						return "GET";
+						return methode;
+					case "getServletPath":
+						return chemin;
+					case "getSession":
+						if (session == null && args != null && Boolean.FALSE.equals(args[0])) {
+							return null;
+						}
+						if (session == null) {
+							session = new HashMap<>();
+						}
+						return session();
 					case "getProtocol":
 						return "HTTP/1.1";
 					case "getCharacterEncoding":
@@ -83,9 +142,16 @@ final class RequeteFactice {
 	HttpServletResponse reponse() {
 		return (HttpServletResponse) Proxy.newProxyInstance(getClass().getClassLoader(),
 				new Class<?>[] { HttpServletResponse.class }, (proxy, m, args) -> {
-					if ("sendRedirect".equals(m.getName())) {
+					switch (m.getName()) {
+					case "sendRedirect":
 						redirection = (String) args[0];
 						return null;
+					case "setStatus":
+					case "sendError":
+						statut = (Integer) args[0];
+						return null;
+					default:
+						break;
 					}
 					return defaut(m.getReturnType());
 				});
@@ -137,8 +203,9 @@ final class RequeteFactice {
 		return null;
 	}
 
-	/** @return le message d'erreur de saisie pose par le metier ({@code txterro}) */
-	String erreurSaisie() {
-		return (String) attributs.get("txterro");
+	/** @return le message d'erreur destine a l'utilisateur (formulaire ou redirection) */
+	String erreur() {
+		Object formulaire = attributs.get("txterro");
+		return (String) (formulaire != null || session == null ? formulaire : session.get(SessionUtil.FLASH_ERREUR));
 	}
 }

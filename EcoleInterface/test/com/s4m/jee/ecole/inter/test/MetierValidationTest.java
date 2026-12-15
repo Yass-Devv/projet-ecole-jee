@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.function.Function;
 
 import javax.servlet.http.HttpServletRequest;
@@ -17,12 +18,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.s4m.jee.ecole.inter.metier.AdminMetier;
 import com.s4m.jee.ecole.inter.metier.ChambreMetier;
 import com.s4m.jee.ecole.inter.metier.EleveMetier;
 import com.s4m.jee.ecole.inter.metier.InscritMetier;
 import com.s4m.jee.ecole.inter.metier.LivreMetier;
+import com.s4m.jee.ecole.inter.metier.MetierSupport;
 import com.s4m.jee.ecole.inter.metier.UvMetier;
 import com.s4m.jee.ecole.inter.metier.Validation;
+import com.s4m.jee.ecole.inter.metier.Vues;
 
 /**
  * Tests de validation des saisies, sans base de donnees : les regles de {@link Validation}
@@ -37,8 +41,13 @@ class MetierValidationTest {
 		RequeteFactice r = RequeteFactice.avec(parametres);
 		String page = traitement.apply(r.requete());
 		assertEquals(pageAttendue, page, "page retournee");
-		assertNotNull(r.erreurSaisie(), "un message txterro doit etre pose");
+		assertNotNull(r.erreur(), "un message d'erreur doit etre pose");
 		return r;
+	}
+
+	// refus avec redirection vers une action
+	private static String vers(String action, Object... parametres) {
+		return MetierSupport.REDIRECTION + MetierSupport.lien(action, parametres);
 	}
 
 	@Nested
@@ -137,33 +146,76 @@ class MetierValidationTest {
 	}
 
 	@Nested
+	@DisplayName("Comptes et bornes")
+	class Comptes {
+
+		@Test
+		@DisplayName("Identifiants et mots de passe")
+		void regles() {
+			assertAll(
+					() -> assertTrue(Validation.loginValide("yassin.b-2")),
+					() -> assertFalse(Validation.loginValide("ab")),
+					() -> assertFalse(Validation.loginValide("<script>")),
+					() -> assertFalse(Validation.loginValide(null)),
+					() -> assertTrue(Validation.motDePasseValide("abcdefg1")),
+					() -> assertFalse(Validation.motDePasseValide("abcdefgh")),
+					() -> assertFalse(Validation.motDePasseValide("12345678")),
+					() -> assertFalse(Validation.motDePasseValide("abc1")),
+					() -> assertTrue(Validation.entre(1, 1, 20)),
+					() -> assertFalse(Validation.entre(21, 1, 20)));
+		}
+
+		@Test
+		@DisplayName("Creation refusee si l'identifiant ou le mot de passe est invalide")
+		void creationInvalide() {
+			executer(AdminMetier::processAddCompte, vers("comptes"), "login", "a b", "motdepasse", "Valide123");
+			executer(AdminMetier::processAddCompte, vers("comptes"), "login", "valide", "motdepasse", "court");
+		}
+
+		@Test
+		@DisplayName("Un administrateur ne peut ni supprimer son compte ni changer son role")
+		void protectionDeSoi() {
+			for (Function<HttpServletRequest, String> f : List.<Function<HttpServletRequest, String>>of(
+					AdminMetier::processDeleteCompte, AdminMetier::processChangerRole)) {
+				RequeteFactice r = RequeteFactice.avec("login", "TESTEUR", "confirmer", "oui", "role", "USER")
+						.connecte("ADMIN");
+				assertEquals(vers("comptes"), f.apply(r.requete()));
+				assertTrue(r.erreur().contains("votre propre"));
+			}
+		}
+	}
+
+	@Nested
 	@DisplayName("EleveMetier")
 	class Eleve {
 
 		@ParameterizedTest(name = "age \"{0}\" refuse")
 		@ValueSource(strings = { "-5", "0", "128", "abc", "", "12.5" })
-		@DisplayName("Ajout : age negatif, nul, trop grand ou non numerique refuse")
+		@DisplayName("Age negatif, nul, trop grand ou non numerique refuse (ajout et modification)")
 		void ageInvalide(String age) {
-			executer(EleveMetier::processAddEleve, "/addeleve.jsp",
-					"numelev", "X1", "nomelev", "Test", "agelev", age, "adresselev", "rue");
+			executer(EleveMetier::processAddEleve, Vues.ELEVE_FORM, "numelev", "X1", "nomelev", "Test", "agelev", age);
+			executer(EleveMetier::processUpdateEleve, Vues.ELEVE_FORM, "ancien", "X1", "numelev", "X1", "nomelev", "Test",
+					"agelev", age);
 		}
 
 		@Test
-		@DisplayName("Ajout : numero ou nom vide refuse")
-		void champsObligatoires() {
-			executer(EleveMetier::processAddEleve, "/addeleve.jsp", "numelev", " ", "nomelev", "Test", "agelev", "20");
-			executer(EleveMetier::processAddEleve, "/addeleve.jsp", "numelev", "X1", "nomelev", "", "agelev", "20");
+		@DisplayName("Numero vide, nom vide ou trop long, adresse trop longue refuses")
+		void champs() {
+			executer(EleveMetier::processAddEleve, Vues.ELEVE_FORM, "numelev", " ", "nomelev", "Test", "agelev", "20");
+			executer(EleveMetier::processAddEleve, Vues.ELEVE_FORM, "numelev", "X1", "nomelev", "", "agelev", "20");
+			executer(EleveMetier::processAddEleve, Vues.ELEVE_FORM, "numelev", "X1", "nomelev", "N".repeat(51), "agelev",
+					"20");
+			executer(EleveMetier::processAddEleve, Vues.ELEVE_FORM, "numelev", "X1", "nomelev", "Test", "agelev", "20",
+					"adresselev", "a".repeat(201));
 		}
 
 		@Test
-		@DisplayName("Recherche / suppression / mise a jour sans numero : message, pas d'acces base")
+		@DisplayName("Fiche, modification et suppression sans numero : retour a la liste")
 		void numeroAbsent() {
-			for (Function<HttpServletRequest, String> f : java.util.List.<Function<HttpServletRequest, String>>of(
-					EleveMetier::processGetEleveBynum, EleveMetier::processDeleteEleve, EleveMetier::processUpdateEleve)) {
-				RequeteFactice r = RequeteFactice.avec("numelev", "");
-				assertEquals("/foundornot.jsp", f.apply(r.requete()));
-				assertTrue(((String) r.attributs.get("txtresult")).contains("obligatoire"));
-			}
+			executer(EleveMetier::processGetEleveBynum, vers("alleleves"), "numelev", "");
+			executer(EleveMetier::processEditEleve, vers("alleleves"));
+			executer(EleveMetier::processUpdateEleve, vers("alleleves"), "numelev", "X1");
+			executer(EleveMetier::processDeleteEleve, vers("alleleves"), "numelev", " ");
 		}
 	}
 
@@ -173,26 +225,37 @@ class MetierValidationTest {
 
 		@ParameterizedTest(name = "prix \"{0}\" refuse")
 		@ValueSource(strings = { "0", "-10", "abc", "", "NaN" })
-		@DisplayName("Ajout : prix nul, negatif ou non numerique refuse")
+		@DisplayName("Prix nul, negatif ou non numerique refuse")
 		void prixInvalide(String prix) {
-			RequeteFactice r = executer(ChambreMetier::processAddChambre, ChambreMetier.PAGE, "no", "50", "prix", prix);
-			assertTrue(r.erreurSaisie().contains("prix"));
+			RequeteFactice r = executer(ChambreMetier::processAddChambre, Vues.CHAMBRE_FORM, "no", "50", "prix", prix,
+					"capacite", "2");
+			assertTrue(r.erreur().contains("prix"));
+		}
+
+		@ParameterizedTest(name = "capacite \"{0}\" refusee")
+		@ValueSource(strings = { "0", "-1", "21", "deux", "" })
+		@DisplayName("Capacite hors 1-20 refusee")
+		void capaciteInvalide(String capacite) {
+			executer(ChambreMetier::processAddChambre, Vues.CHAMBRE_FORM, "no", "50", "prix", "100", "capacite",
+					capacite);
 		}
 
 		@ParameterizedTest(name = "numero \"{0}\" refuse")
 		@ValueSource(strings = { "0", "-1", "abc", "" })
-		@DisplayName("Ajout / recherche / suppression : numero de chambre invalide refuse")
+		@DisplayName("Numero de chambre invalide refuse partout")
 		void numeroInvalide(String no) {
-			executer(ChambreMetier::processAddChambre, ChambreMetier.PAGE, "no", no, "prix", "100");
-			executer(ChambreMetier::processGetChambreByNo, ChambreMetier.PAGE, "no", no);
-			executer(ChambreMetier::processDeleteChambre, ChambreMetier.PAGE, "no", no);
+			executer(ChambreMetier::processAddChambre, Vues.CHAMBRE_FORM, "no", no, "prix", "100", "capacite", "1");
+			executer(ChambreMetier::processGetChambreByNo, vers("allchambres"), "no", no);
+			executer(ChambreMetier::processUpdateChambre, vers("allchambres"), "ancien", no);
+			executer(ChambreMetier::processDeleteChambre, vers("allchambres"), "no", no);
+			executer(ChambreMetier::processAffecterChambre, vers("allchambres"), "no", no, "num", "E1");
 		}
 
 		@Test
-		@DisplayName("Modification : rien a modifier, ou prix invalide, refuse")
-		void modificationInvalide() {
-			executer(ChambreMetier::processUpdateChambre, ChambreMetier.PAGE, "no", "1");
-			executer(ChambreMetier::processUpdateChambre, ChambreMetier.PAGE, "no", "1", "prix", "-3");
+		@DisplayName("Affectation et liberation sans eleve refusees")
+		void sansEleve() {
+			executer(ChambreMetier::processAffecterChambre, vers("allchambres"), "no", "1", "num", "");
+			executer(ChambreMetier::processLibererChambre, vers("allchambres"), "no", "1");
 		}
 	}
 
@@ -201,20 +264,28 @@ class MetierValidationTest {
 	class Livre {
 
 		@Test
-		@DisplayName("Ajout : cote vide, titre vide ou trop long refuse")
+		@DisplayName("Cote vide, titre vide ou trop long refuse")
 		void ajoutInvalide() {
-			executer(LivreMetier::processAddLivre, LivreMetier.PAGE, "cote", "", "titre", "Titre");
-			executer(LivreMetier::processAddLivre, LivreMetier.PAGE, "cote", "C1", "titre", "  ");
-			executer(LivreMetier::processAddLivre, LivreMetier.PAGE, "cote", "C1", "titre", "T".repeat(101));
+			executer(LivreMetier::processAddLivre, Vues.LIVRE_FORM, "cote", "", "titre", "Titre");
+			executer(LivreMetier::processAddLivre, Vues.LIVRE_FORM, "cote", "C1", "titre", "  ");
+			executer(LivreMetier::processUpdateLivre, Vues.LIVRE_FORM, "ancien", "C1", "cote", "C1", "titre",
+					"T".repeat(101));
 		}
 
 		@Test
-		@DisplayName("Emprunt sans eleve, retour / suppression sans cote : refuse")
-		void operationsSansIdentifiant() {
-			executer(LivreMetier::processEmprunterLivre, LivreMetier.PAGE, "cote", "C1", "num", "");
-			executer(LivreMetier::processRendreLivre, LivreMetier.PAGE, "cote", "");
-			executer(LivreMetier::processDeleteLivre, LivreMetier.PAGE);
-			executer(LivreMetier::processGetLivreByCote, LivreMetier.PAGE, "cote", " ");
+		@DisplayName("Emprunt sans eleve, retour et suppression sans cote refuses")
+		void sansIdentifiant() {
+			executer(LivreMetier::processEmprunterLivre, vers("getlivrebycote", "cote", "C 1&x"), "cote", "C 1&x", "num",
+					"");
+			executer(LivreMetier::processRendreLivre, vers("alllivres"), "cote", "");
+			executer(LivreMetier::processDeleteLivre, vers("alllivres"));
+			executer(LivreMetier::processGetLivreByCote, vers("alllivres"), "cote", " ");
+		}
+
+		@Test
+		@DisplayName("Les valeurs placees dans une adresse sont encodees")
+		void lienEncode() {
+			assertEquals("/ControleurPrincipal?idaction=x&cote=C+1%26x%3D%C3%A9", MetierSupport.lien("x", "cote", "C 1&x=é"));
 		}
 	}
 
@@ -224,24 +295,25 @@ class MetierValidationTest {
 
 		@ParameterizedTest(name = "nbh \"{0}\" refuse")
 		@ValueSource(strings = { "0", "128", "200", "-4", "dix", "" })
-		@DisplayName("Ajout : nbh hors 1-127 (TINYINT) ou non numerique refuse")
+		@DisplayName("Nombre d'heures hors 1-127 ou non numerique refuse")
 		void nbhInvalide(String nbh) {
-			RequeteFactice r = executer(UvMetier::processAddUv, UvMetier.PAGE, "code", "UV1", "nbh", nbh);
-			assertTrue(r.erreurSaisie().contains("heures"));
+			RequeteFactice r = executer(UvMetier::processAddUv, Vues.UV_FORM, "code", "UV1", "intitule", "Java", "nbh",
+					nbh, "credits", "3", "capacite", "20");
+			assertTrue(r.erreur().contains("heures"));
 		}
 
 		@Test
-		@DisplayName("Ajout : code vide ou coordinateur trop long refuse")
-		void ajoutInvalide() {
-			executer(UvMetier::processAddUv, UvMetier.PAGE, "code", "", "nbh", "10");
-			executer(UvMetier::processAddUv, UvMetier.PAGE, "code", "UV1", "nbh", "10", "coord", "c".repeat(256));
-		}
-
-		@Test
-		@DisplayName("Modification : nbh invalide ou rien a modifier refuse")
-		void modificationInvalide() {
-			executer(UvMetier::processUpdateUv, UvMetier.PAGE, "code", "UV1", "nbh", "300");
-			executer(UvMetier::processUpdateUv, UvMetier.PAGE, "code", "UV1");
+		@DisplayName("Code, intitule, credits, capacite et responsable controles")
+		void champs() {
+			executer(UvMetier::processAddUv, Vues.UV_FORM, "code", "", "intitule", "Java");
+			executer(UvMetier::processAddUv, Vues.UV_FORM, "code", "UV1", "intitule", " ");
+			executer(UvMetier::processAddUv, Vues.UV_FORM, "code", "UV1", "intitule", "J", "nbh", "10", "credits", "61",
+					"capacite", "20");
+			executer(UvMetier::processAddUv, Vues.UV_FORM, "code", "UV1", "intitule", "J", "nbh", "10", "credits", "3",
+					"capacite", "0");
+			executer(UvMetier::processAddUv, Vues.UV_FORM, "code", "UV1", "intitule", "J", "nbh", "10", "credits", "3",
+					"capacite", "20", "coord", "c".repeat(256));
+			executer(UvMetier::processUpdateUv, vers("alluvs"), "code", "UV1");
 		}
 	}
 
@@ -251,23 +323,24 @@ class MetierValidationTest {
 
 		@ParameterizedTest(name = "note \"{0}\" refusee")
 		@ValueSource(strings = { "-1", "20.5", "21", "abc", "NaN" })
-		@DisplayName("Note hors bornes 0-20 ou non numerique refusee (ajout et mise a jour)")
+		@DisplayName("Note hors 0-20 ou non numerique refusee (ajout et modification)")
 		void noteInvalide(String note) {
-			RequeteFactice r = executer(InscritMetier::processUpdateNote, InscritMetier.PAGE,
+			RequeteFactice r = executer(InscritMetier::processUpdateNote, vers("getinscrit", "code", "UV1", "num", "E1"),
 					"code", "UV1", "num", "E1", "note", note);
-			assertTrue(r.erreurSaisie().contains("note"));
-			executer(InscritMetier::processAddInscrit, InscritMetier.PAGE, "code", "UV1", "num", "E1", "note", note);
+			assertTrue(r.erreur().contains("note"));
+			executer(InscritMetier::processAddInscrit, vers("newinscrit", "code", "UV1", "num", "E1"), "code", "UV1",
+					"num", "E1", "note", note);
 		}
 
 		@Test
-		@DisplayName("Cle composite incomplete refusee pour toutes les operations")
+		@DisplayName("Cle (UV, eleve) incomplete refusee pour toutes les operations")
 		void cleIncomplete() {
-			executer(InscritMetier::processAddInscrit, InscritMetier.PAGE, "code", "UV1");
-			executer(InscritMetier::processGetInscrit, InscritMetier.PAGE, "num", "E1");
-			executer(InscritMetier::processUpdateNote, InscritMetier.PAGE, "code", "", "num", "E1", "note", "10");
-			executer(InscritMetier::processDeleteInscrit, InscritMetier.PAGE, "code", "UV1", "num", " ");
-			executer(InscritMetier::processGetInscritsByEleve, InscritMetier.PAGE);
-			executer(InscritMetier::processGetInscritsByUv, InscritMetier.PAGE, "code", "");
+			executer(InscritMetier::processAddInscrit, vers("newinscrit"), "code", "UV1");
+			executer(InscritMetier::processGetInscrit, vers("allinscrits"), "num", "E1");
+			executer(InscritMetier::processUpdateNote, vers("allinscrits"), "code", "", "num", "E1", "note", "10");
+			executer(InscritMetier::processDeleteInscrit, vers("allinscrits"), "code", "UV1", "num", " ");
+			executer(InscritMetier::processGetInscritsByEleve, vers("allinscrits"));
+			executer(InscritMetier::processGetInscritsByUv, vers("allinscrits"), "code", "");
 		}
 	}
 }
