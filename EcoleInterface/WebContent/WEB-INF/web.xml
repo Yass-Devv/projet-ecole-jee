@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<web-app xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns="http://xmlns.jcp.org/xml/ns/javaee"
+	xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee http://xmlns.jcp.org/xml/ns/javaee/web-app_3_1.xsd"
+	id="WebApp_ID" version="3.1">
+	<display-name>EcoleInterface</display-name>
+	<welcome-file-list>
+		<welcome-file>index.jsp</welcome-file>
+	</welcome-file-list>
+
+	<!-- Toutes les JSP : UTF-8, prelude JSTL (taglib c + variable ctx), espaces des directives supprimes -->
+	<jsp-config>
+		<jsp-property-group>
+			<url-pattern>*.jsp</url-pattern>
+			<page-encoding>UTF-8</page-encoding>
+			<include-prelude>/WEB-INF/taglibs.jsp</include-prelude>
+			<trim-directive-whitespaces>true</trim-directive-whitespaces>
+		</jsp-property-group>
+	</jsp-config>
+
+	<!-- Le controleur est declare par @WebServlet (/ControleurPrincipal et /MainServlet) ;
+	     cette declaration conserve l'ancienne URL /controleur.html -->
+	<servlet>
+		<servlet-name>ControleurPrincipal</servlet-name>
+		<servlet-class>com.s4m.jee.ecole.inter.controleur.ControleurPrincipal</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>ControleurPrincipal</servlet-name>
+		<url-pattern>/controleur.html</url-pattern>
+	</servlet-mapping>
+
+	<!-- Jamais de page d'erreur brute de Tomcat -->
+	<error-page>
+		<error-code>404</error-code>
+		<location>/WEB-INF/error.jsp</location>
+	</error-page>
+	<error-page>
+		<error-code>500</error-code>
+		<location>/WEB-INF/error.jsp</location>
+	</error-page>
+	<error-page>
+		<exception-type>java.lang.Throwable</exception-type>
+		<location>/WEB-INF/error.jsp</location>
+	</error-page>
+</web-app>
