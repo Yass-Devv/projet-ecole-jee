@@ -17,3 +17,6 @@ target/
 
 # Systeme
 .DS_Store
+
+# Image sous droits, conservee en local uniquement
+EcoleInterface/WebContent/resources/campus.jpg
