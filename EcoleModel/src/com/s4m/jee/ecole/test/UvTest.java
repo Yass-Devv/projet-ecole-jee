@@ -6,7 +6,12 @@ import com.s4m.jee.ecole.wrappers.CodeResponse;
 import com.s4m.jee.ecole.wrappers.UvWrap;
 import com.s4m.jee.ecole.wrappers.UvsWrap;
 
+/** Essai en console de UvDao : affiche SUCCÈS ou ÉCHEC pour chaque opération. */
 public class UvTest {
+
+    private UvTest() {
+    }
+
 
 	// affichage du résultat
 	private static String ok(boolean b) {

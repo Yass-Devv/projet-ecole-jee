@@ -8,7 +8,12 @@ import com.s4m.jee.ecole.wrappers.ChambreWrap;
 import com.s4m.jee.ecole.wrappers.ChambresWrap;
 import com.s4m.jee.ecole.wrappers.CodeResponse;
 
+/** Essai en console de ChambreDao : affiche SUCCÈS ou ÉCHEC pour chaque opération. */
 public class ChambreTest {
+
+    private ChambreTest() {
+    }
+
 
 	// affichage du résultat
 	private static String ok(boolean b) {

@@ -8,7 +8,12 @@ import com.s4m.jee.ecole.wrappers.CodeResponse;
 import com.s4m.jee.ecole.wrappers.LivreWrap;
 import com.s4m.jee.ecole.wrappers.LivresWrap;
 
+/** Essai en console de LivreDao : affiche SUCCÈS ou ÉCHEC pour chaque opération. */
 public class LivreTest {
+
+    private LivreTest() {
+    }
+
 
 	// affichage du résultat
 	private static String ok(boolean b) {

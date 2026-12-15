@@ -8,13 +8,23 @@ import com.s4m.jee.ecole.wrappers.CodeResponse;
 import com.s4m.jee.ecole.wrappers.EleveWrap;
 import com.s4m.jee.ecole.wrappers.ElevesWrap;
 
+/** Essai en console de EleveDao : affiche SUCCÈS ou ÉCHEC pour chaque opération. */
 public class EleveTest {
+
+    private EleveTest() {
+    }
+
 
     // affichage du résultat
     private static String ok(boolean b) {
         return b ? "SUCCÈS" : "ÉCHEC";
     }
 
+    /**
+     * Lance les essais.
+     *
+     * @param args non utilisé
+     */
     public static void main(String[] args) {
         System.out.println("========== TEST ELEVE DAO ==========");
 

@@ -1,182 +1,220 @@
 package com.s4m.jee.ecole.inter.metier;
 
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.echec;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.erreurSaisie;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.erreurTechnique;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.lien;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.lireId;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.succes;
+
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import javax.servlet.http.HttpServletRequest;
 
 import com.s4m.jee.ecole.beans.Eleve;
+import com.s4m.jee.ecole.beans.Inscrit;
+import com.s4m.jee.ecole.beans.Livre;
+import com.s4m.jee.ecole.dao.ChambreDao;
 import com.s4m.jee.ecole.dao.EleveDao;
+import com.s4m.jee.ecole.dao.EmpruntDao;
+import com.s4m.jee.ecole.dao.InscritDao;
+import com.s4m.jee.ecole.dao.LivreDao;
 import com.s4m.jee.ecole.wrappers.CodeResponse;
 import com.s4m.jee.ecole.wrappers.EleveWrap;
 import com.s4m.jee.ecole.wrappers.ElevesWrap;
 
-
+/**
+ * Traitements metier des eleves.
+ *
+ * <p>Parametres : {@code numelev}, {@code nomelev}, {@code agelev}, {@code adresselev} ; en
+ * modification, {@code ancien} est le numero avant changement.</p>
+ */
 public class EleveMetier {
 
-	private static final String PAGE_ERREUR = "/WEB-INF/error.jsp";
+	private static final String OBLIGATOIRE = "Le numéro de l'élève est obligatoire (100 caractères maximum).";
+	private static final int NOM_MAX = 50;
+	private static final int ADRESSE_MAX = 200;
 
-	// prepare la page d'erreur technique (codeResponse < 0)
-	private static String erreurTechnique(HttpServletRequest request, String operation, int codeResponse) {
-		request.setAttribute("txterreur", "Erreur technique lors de l'operation \"" + operation
-				+ "\" (codeResponse = " + codeResponse + "). Verifiez que le serveur MySQL (MAMP) est demarre.");
-		return PAGE_ERREUR;
+	private EleveMetier() {
 	}
 
-	public static String processAddEleve(HttpServletRequest request) {
-
-		String pagejsp = PAGE_ERREUR;
-		String addornot = "not added";
-		String num = request.getParameter("numelev"); // a partir de chaque formulaire HTML/XHTML/JSTL/JSP
-
-		// validations des saisies AVANT tout acces a la base
-		if (!Validation.identifiantValide(num)) {
-			request.setAttribute("txterro", "Le numero de l'eleve est obligatoire (100 caracteres maximum)");
-			return "/addeleve.jsp";
-		}
-		num = num.trim();
-		String nom = Validation.nettoyer(request.getParameter("nomelev")); // a partir de chaque formulaire HTML/XHTML/JSTL/JSP
-		if (nom == null || !Validation.longueurValide(nom, 50)) {
-			request.setAttribute("txterro", "Le nom de l'eleve est obligatoire (50 caracteres maximum)");
-			return "/addeleve.jsp";
-		}
-		Integer age = Validation.parseEntier(request.getParameter("agelev")); // a partir de chaque formulaire
-		if (age == null) {
-			request.setAttribute("txterro", "L'age doit etre un nombre entier");
-			return "/addeleve.jsp";
-		}
-		if (!Validation.ageValide(age)) {
-			request.setAttribute("txterro", "L'age doit etre compris entre " + Validation.AGE_MIN + " et " + Validation.AGE_MAX);
-			return "/addeleve.jsp";
-		}
-		String adresse = Validation.nettoyer(request.getParameter("adresselev")); // a partir de chaque formulaire
-		if (!Validation.longueurValide(adresse, 200)) {
-			request.setAttribute("txterro", "L'adresse ne doit pas depasser 200 caracteres");
-			return "/addeleve.jsp";
-		}
-
-		EleveWrap elevToFind = EleveDao.getEleveByNum(num);
-
-		// ajout uniquement si l'eleve n'existe pas encore (codeResponse == 0)
-		if (elevToFind.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
-			Eleve elnew = new Eleve(num, 0, nom, age, adresse);
-			int code = EleveDao.setEleve(elnew);
-			System.out.println("Code de l'operation : " + code);
-			if (code == 1) {
-				addornot = "Student " + elnew.getNom() + " added with success !!";
-			} else if (code == CodeResponse.DOUBLON) {
-				request.setAttribute("txterro", "Erreur Eleve Existant");
-				return "/addeleve.jsp";
-			} else if (code < 0) {
-				return erreurTechnique(request, "ajout d'un eleve", code);
-			}
-			request.setAttribute("txtconfirmationadd", addornot);
-			pagejsp = "/confirmationadd.jsp";
-		} else if (elevToFind.getCodeResponse() == CodeResponse.SUCCES) {
-			request.setAttribute("txterro", "Erreur Eleve Existant");
-			pagejsp = "/addeleve.jsp";
-		} else {
-			pagejsp = erreurTechnique(request, "ajout d'un eleve", elevToFind.getCodeResponse());
-		}
-		return pagejsp;
-	}
-
-	public static String processGetEleveBynum(HttpServletRequest request) {
-		String numelev = request.getParameter("numelev");
-		String foundornot = "L'eleve ("+ numelev + ") not found";
-		if (!Validation.identifiantValide(numelev)) {
-			request.setAttribute("txtresult", "Le numero de l'eleve est obligatoire");
-			return "/foundornot.jsp";
-		}
-		numelev = numelev.trim();
-		EleveWrap erecup = EleveDao.getEleveByNum(numelev);
-		if (erecup.getCodeResponse() < 0) {
-			return erreurTechnique(request, "recherche d'un eleve", erecup.getCodeResponse());
-		}
-		if (erecup.getCodeResponse() == CodeResponse.SUCCES) {
-			foundornot = "L'eleve ("+ erecup.getEleve().getNum() + "," +  erecup.getEleve().getNom() +") is found";
-		}
-		request.setAttribute("txtresult", foundornot);
-		return "/foundornot.jsp";
-	}
-
-	public static String processDeleteEleve(HttpServletRequest request) {
-		String numelev = request.getParameter("numelev");
-		if (!Validation.identifiantValide(numelev)) {
-			request.setAttribute("txtresult", "Le numero de l'eleve est obligatoire");
-			return "/foundornot.jsp";
-		}
-		numelev = numelev.trim();
-		EleveWrap erecup = EleveDao.getEleveByNum(numelev);
-		if (erecup.getCodeResponse() < 0) {
-			return erreurTechnique(request, "suppression d'un eleve", erecup.getCodeResponse());
-		}
-		String result;
-		if (erecup.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
-			result = "L'eleve (" + numelev + ") n'existe pas : suppression impossible";
-		} else {
-			int code = EleveDao.deleteEleveByNum(numelev);
-			if (code == 1) {
-				result = "L'eleve (" + numelev + "," + erecup.getEleve().getNom() + ") a ete supprime";
-			} else if (code == CodeResponse.CONTRAINTE_FK) {
-				result = "L'eleve (" + numelev + ") ne peut pas etre supprime : il est encore rattache a une chambre,"
-						+ " un livre emprunte ou une inscription (contrainte de cle etrangere)";
-			} else if (code < 0) {
-				return erreurTechnique(request, "suppression d'un eleve", code);
-			} else {
-				result = "L'eleve (" + numelev + ") n'a pas pu etre supprime";
-			}
-		}
-		request.setAttribute("txtresult", result);
-		return "/foundornot.jsp";
-	}
-
+	/**
+	 * Liste les eleves, avec recherche ({@code q}) et tri ({@code tri}, {@code ordre}).
+	 *
+	 * @param request requete
+	 * @return vue a afficher
+	 */
 	public static String processGetAllEleves(HttpServletRequest request) {
-		ElevesWrap allelev = EleveDao.getAllEleves();
-		if (allelev.getCodeResponse() < 0) {
-			return erreurTechnique(request, "liste des eleves", allelev.getCodeResponse());
+		ElevesWrap w = EleveDao.rechercherEleves(request.getParameter("q"), request.getParameter("tri"),
+				MetierSupport.decroissant(request));
+		if (w.getCodeResponse() < 0) {
+			return erreurTechnique(request, "liste des élèves", w.getCodeResponse());
 		}
-		// code 1 : liste remplie ; code 0 : liste vide (tableau vide dans la JSP)
-		request.setAttribute("allelevs", allelev.getCodeResponse() == CodeResponse.SUCCES
-				? allelev.getEleves() : new ArrayList<Eleve>());
-		return "/alleleves.jsp";
+		request.setAttribute("lesEleves", w.getEleves());
+		return Vues.ELEVES;
 	}
 
-	// mise a jour de l'adresse d'un eleve (parametres : numelev, adresselev)
+	/**
+	 * Affiche la fiche d'un eleve : informations, chambre, livres, inscriptions, historique.
+	 *
+	 * @param request requete (parametre {@code numelev})
+	 * @return vue a afficher
+	 */
+	public static String processGetEleveBynum(HttpServletRequest request) {
+		return avecEleve(request, "consultation d'un élève", eleve -> {
+			String num = eleve.getNum();
+			request.setAttribute("sesLivres", LivreDao.getLivresByEleve(num).getLivres());
+			request.setAttribute("sesInscriptions", InscritDao.getInscritsByEleve(num).getInscrits());
+			request.setAttribute("historique", EmpruntDao.getEmpruntsByEleve(num).getValeur());
+			request.setAttribute("chambresLibres", ChambreDao.rechercherChambres(null, true, null, false).getChambres());
+			return Vues.ELEVE;
+		});
+	}
+
+	/**
+	 * Affiche le formulaire d'ajout.
+	 *
+	 * @param request requete
+	 * @return vue a afficher
+	 */
+	public static String processNewEleve(HttpServletRequest request) {
+		return Vues.ELEVE_FORM;
+	}
+
+	/**
+	 * Affiche le formulaire de modification pre-rempli.
+	 *
+	 * @param request requete (parametre {@code numelev})
+	 * @return vue a afficher
+	 */
+	public static String processEditEleve(HttpServletRequest request) {
+		return avecEleve(request, "modification d'un élève", eleve -> Vues.ELEVE_FORM);
+	}
+
+	/**
+	 * Ajoute un eleve.
+	 *
+	 * @param request requete
+	 * @return redirection vers sa fiche, ou formulaire en cas d'erreur
+	 */
+	public static String processAddEleve(HttpServletRequest request) {
+		Eleve e = lire(request);
+		if (e == null) {
+			return Vues.ELEVE_FORM;
+		}
+		return conclure(request, EleveDao.setEleve(e), e, "ajouté");
+	}
+
+	/**
+	 * Modifie un eleve ; un nouveau numero est repercute sur les elements lies.
+	 *
+	 * @param request requete
+	 * @return redirection vers sa fiche, ou formulaire en cas d'erreur
+	 */
 	public static String processUpdateEleve(HttpServletRequest request) {
-		String numelev = request.getParameter("numelev");
-		String adresse = request.getParameter("adresselev");
-		if (!Validation.identifiantValide(numelev)) {
-			request.setAttribute("txtresult", "Le numero de l'eleve est obligatoire");
-			return "/foundornot.jsp";
+		String ancien = lireId(request, "ancien");
+		if (ancien == null) {
+			return echec(request, OBLIGATOIRE, lien("alleleves"));
 		}
-		numelev = numelev.trim();
-		if (Validation.estVide(adresse)) {
-			request.setAttribute("txtresult", "Aucune nouvelle adresse fournie pour l'eleve (" + numelev + ")");
-			return "/foundornot.jsp";
+		Eleve e = lire(request);
+		if (e == null) {
+			return Vues.ELEVE_FORM;
 		}
-		if (!Validation.longueurValide(adresse, 200)) {
-			request.setAttribute("txtresult", "L'adresse ne doit pas depasser 200 caracteres");
-			return "/foundornot.jsp";
-		}
-		adresse = adresse.trim();
-		EleveWrap erecup = EleveDao.getEleveByNum(numelev);
-		if (erecup.getCodeResponse() < 0) {
-			return erreurTechnique(request, "mise a jour d'un eleve", erecup.getCodeResponse());
-		}
-		String result;
-		if (erecup.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
-			result = "L'eleve (" + numelev + ") n'existe pas : mise a jour impossible";
-		} else if (adresse == null || adresse.trim().isEmpty()) {
-			result = "Aucune nouvelle adresse fournie pour l'eleve (" + numelev + ")";
-		} else if (EleveDao.updateAdresseEleve(numelev, adresse) == 1) {
-			result = "L'adresse de l'eleve (" + numelev + ") a ete mise a jour : " + adresse;
-		} else {
-			result = "L'eleve (" + numelev + ") n'a pas pu etre mis a jour";
-		}
-		request.setAttribute("txtresult", result);
-		return "/foundornot.jsp";
+		return conclure(request, EleveDao.updateEleve(ancien, e), e, "modifié");
 	}
 
-	//To develop other cases
+	/**
+	 * Supprime un eleve, apres confirmation des consequences.
+	 *
+	 * @param request requete (parametres {@code numelev}, {@code confirmer})
+	 * @return page de confirmation ou redirection vers la liste
+	 */
+	public static String processDeleteEleve(HttpServletRequest request) {
+		return avecEleve(request, "suppression d'un élève", eleve -> {
+			String num = eleve.getNum();
+			if (!MetierSupport.confirme(request)) {
+				return MetierSupport.demanderConfirmation(request,
+						"Supprimer l'élève " + eleve.getNom() + " (" + num + ") ?", consequences(eleve),
+						"deleteelevebynum", Map.of("numelev", num), lien("getelevebynum", "numelev", num));
+			}
+			int code = EleveDao.deleteEleveByNum(num);
+			return code < 0 ? erreurTechnique(request, "suppression d'un élève", code)
+					: succes(request, "L'élève " + eleve.getNom() + " a été supprimé.", lien("alleleves"));
+		});
+	}
 
+	// effets de la cascade, montres avant la suppression
+	private static List<String> consequences(Eleve eleve) {
+		List<String> l = new ArrayList<>();
+		if (eleve.getNo() > 0) {
+			l.add("Sa place dans la chambre " + eleve.getNo() + " sera libérée.");
+		}
+		List<Livre> livres = LivreDao.getLivresByEleve(eleve.getNum()).getLivres();
+		if (livres != null && !livres.isEmpty()) {
+			l.add(livres.size() + " livre(s) emprunté(s) redeviendront disponibles.");
+		}
+		List<Inscrit> inscrits = InscritDao.getInscritsByEleve(eleve.getNum()).getInscrits();
+		if (inscrits != null && !inscrits.isEmpty()) {
+			l.add(inscrits.size() + " inscription(s) et leurs notes seront supprimées.");
+		}
+		return l;
+	}
+
+	// lit et valide le formulaire ; null (avec un message) si une saisie est incorrecte
+	private static Eleve lire(HttpServletRequest request) {
+		String num = lireId(request, "numelev");
+		String nom = Validation.nettoyer(request.getParameter("nomelev"));
+		Integer age = Validation.parseEntier(request.getParameter("agelev"));
+		String adresse = Validation.nettoyer(request.getParameter("adresselev"));
+		String erreur = null;
+		if (num == null) {
+			erreur = OBLIGATOIRE;
+		} else if (nom == null || !Validation.longueurValide(nom, NOM_MAX)) {
+			erreur = "Le nom est obligatoire (" + NOM_MAX + " caractères maximum).";
+		} else if (age == null || !Validation.ageValide(age)) {
+			erreur = "L'âge doit être un nombre entier entre " + Validation.AGE_MIN + " et " + Validation.AGE_MAX + ".";
+		} else if (!Validation.longueurValide(adresse, ADRESSE_MAX)) {
+			erreur = "L'adresse ne doit pas dépasser " + ADRESSE_MAX + " caractères.";
+		}
+		if (erreur != null) {
+			erreurSaisie(request, erreur, Vues.ELEVE_FORM);
+			return null;
+		}
+		return new Eleve(num, 0, nom, age, adresse);
+	}
+
+	private static String conclure(HttpServletRequest request, int code, Eleve e, String fait) {
+		switch (code) {
+		case 1:
+			return succes(request, "L'élève " + e.getNom() + " a été " + fait + ".",
+					lien("getelevebynum", "numelev", e.getNum()));
+		case CodeResponse.AUCUN_RESULTAT:
+			return echec(request, "Cet élève n'existe plus.", lien("alleleves"));
+		case CodeResponse.DOUBLON:
+			return erreurSaisie(request, "Le numéro " + e.getNum() + " est déjà utilisé par un autre élève.",
+					Vues.ELEVE_FORM);
+		default:
+			return erreurTechnique(request, "enregistrement d'un élève", code);
+		}
+	}
+
+	// charge l'eleve demande, puis execute la suite ; gere l'absence et les erreurs
+	private static String avecEleve(HttpServletRequest request, String operation,
+			java.util.function.Function<Eleve, String> suite) {
+		String num = lireId(request, "numelev");
+		if (num == null) {
+			return echec(request, OBLIGATOIRE, lien("alleleves"));
+		}
+		EleveWrap w = EleveDao.getEleveByNum(num);
+		if (w.getCodeResponse() < 0) {
+			return erreurTechnique(request, operation, w.getCodeResponse());
+		}
+		if (w.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
+			return echec(request, "L'élève " + num + " est introuvable.", lien("alleleves"));
+		}
+		request.setAttribute("lEleve", w.getEleve());
+		return suite.apply(w.getEleve());
+	}
 }
