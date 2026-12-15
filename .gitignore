@@ -1,0 +1,19 @@
+# Eclipse / serveurs locaux
+.metadata/
+Servers/
+apache-tomcat-*/
+RemoteSystemsTempFiles/
+
+# Compilation
+bin/
+bin-test/
+build/
+target/
+*.class
+*.war
+
+# Configuration locale
+.env
+
+# Systeme
+.DS_Store
