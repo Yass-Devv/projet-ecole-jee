@@ -1,6 +1,11 @@
 package com.s4m.jee.ecole.beans;
 /** Chiffres affiches sur le tableau de bord. */
 public class Statistiques {
+
+	/** Cree des statistiques a zero. */
+	public Statistiques() {
+		super();
+	}
 	private int eleves;
 	private int loges;
 	private int chambres;

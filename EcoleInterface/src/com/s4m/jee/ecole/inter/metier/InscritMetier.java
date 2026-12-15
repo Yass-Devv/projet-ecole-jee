@@ -1,11 +1,14 @@
 package com.s4m.jee.ecole.inter.metier;
 
-import static com.s4m.jee.ecole.inter.metier.MetierSupport.confirmation;
-import static com.s4m.jee.ecole.inter.metier.MetierSupport.erreurSaisie;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.echec;
 import static com.s4m.jee.ecole.inter.metier.MetierSupport.erreurTechnique;
-import static com.s4m.jee.ecole.inter.metier.MetierSupport.resultat;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.lien;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.lireId;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.succes;
 
-import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 import javax.servlet.http.HttpServletRequest;
 
@@ -14,226 +17,199 @@ import com.s4m.jee.ecole.dao.EleveDao;
 import com.s4m.jee.ecole.dao.InscritDao;
 import com.s4m.jee.ecole.dao.UvDao;
 import com.s4m.jee.ecole.wrappers.CodeResponse;
-import com.s4m.jee.ecole.wrappers.EleveWrap;
+import com.s4m.jee.ecole.wrappers.ElevesWrap;
 import com.s4m.jee.ecole.wrappers.InscritWrap;
 import com.s4m.jee.ecole.wrappers.InscritsWrap;
-import com.s4m.jee.ecole.wrappers.UvWrap;
 
 /**
- * Traitements metier des inscriptions d'eleves aux UV.
+ * Traitements metier des inscriptions aux UV.
  *
- * <p>Parametres de formulaire : {@code code} (UV), {@code num} (eleve), {@code note}
- * (0 a 20, vide = non note). Attributs poses : {@code lInscrit}, {@code lesInscrits}
- * et les messages de {@link MetierSupport}.</p>
+ * <p>Parametres : {@code code} (UV), {@code num} (eleve), {@code note} (0 a 20, vide = non note).</p>
  */
 public class InscritMetier {
 
-	/** Page de gestion (formulaires + resultat). */
-	public static final String PAGE = "/inscrit.jsp";
-	/** Page de liste. */
-	public static final String PAGE_LISTE = "/inscrits.jsp";
-	private static final String MSG_NOTE = "La note doit etre un nombre entre 0 et 20 (laisser vide si non note).";
+	private static final String CLE = "Choisissez une UV et un élève.";
+	private static final String NOTE = "La note doit être un nombre entre 0 et 20, ou rester vide.";
 
 	private InscritMetier() {
 	}
 
-	// lecture d'un identifiant obligatoire (null si invalide)
-	private static String lireId(HttpServletRequest request, String nom) {
-		String v = request.getParameter(nom);
-		return Validation.identifiantValide(v) ? v.trim() : null;
-	}
-
 	/**
-	 * Resultat de la lecture d'une note : {@code valide} faux si la saisie est incorrecte,
-	 * {@code note} null si la saisie est vide (non note).
-	 */
-	private static final class Note {
-		final boolean valide;
-		final Double note;
-
-		Note(boolean valide, Double note) {
-			this.valide = valide;
-			this.note = note;
-		}
-	}
-
-	// lecture d'une note facultative
-	private static Note lireNote(String saisie) {
-		if (Validation.estVide(saisie)) {
-			return new Note(true, null);
-		}
-		Double note = Validation.parseDecimal(saisie);
-		return (note != null && Validation.noteValide(note)) ? new Note(true, note) : new Note(false, null);
-	}
-
-	/**
-	 * Inscrit un eleve a une UV, apres verification de l'existence de l'eleve et de l'UV.
+	 * Liste les inscriptions, avec recherche, filtre {@code etat} (note, nonnote) et tri.
 	 *
-	 * @param request requete (parametres {@code code}, {@code num}, {@code note} facultative)
-	 * @return page a afficher
+	 * @param request requete
+	 * @return vue a afficher
 	 */
-	public static String processAddInscrit(HttpServletRequest request) {
-		String code = lireId(request, "code");
-		String num = lireId(request, "num");
-		if (code == null || num == null) {
-			return erreurSaisie(request, "Le code de l'UV et le numero de l'eleve sont obligatoires.", PAGE);
-		}
-		Note note = lireNote(request.getParameter("note"));
-		if (!note.valide) {
-			return erreurSaisie(request, MSG_NOTE, PAGE);
-		}
-		EleveWrap eleve = EleveDao.getEleveByNum(num);
-		if (eleve.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
-			return erreurSaisie(request, "L'eleve " + num + " n'existe pas.", PAGE);
-		}
-		if (eleve.getCodeResponse() < 0) {
-			return erreurTechnique(request, "verification de l'eleve", eleve.getCodeResponse());
-		}
-		UvWrap uv = UvDao.getUvByCode(code);
-		if (uv.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
-			return erreurSaisie(request, "L'UV " + code + " n'existe pas.", PAGE);
-		}
-		if (uv.getCodeResponse() < 0) {
-			return erreurTechnique(request, "verification de l'UV", uv.getCodeResponse());
-		}
-		int res = InscritDao.setInscrit(new Inscrit(code, num, note.note));
-		if (res == 1) {
-			return confirmation(request, "Eleve " + eleve.getEleve().getNom() + " inscrit a l'UV " + code + ".", PAGE);
-		}
-		if (res == CodeResponse.DOUBLON) {
-			return erreurSaisie(request, "L'eleve " + num + " est deja inscrit a l'UV " + code + ".", PAGE);
-		}
-		if (res == CodeResponse.CONTRAINTE_FK) {
-			return erreurSaisie(request, "L'eleve ou l'UV n'existe plus (contrainte de cle etrangere).", PAGE);
-		}
-		return erreurTechnique(request, "inscription", res);
-	}
-
-	/**
-	 * Recherche une inscription par sa cle composite (code, num).
-	 *
-	 * @param request requete (parametres {@code code}, {@code num})
-	 * @return page a afficher (attribut {@code lInscrit} si trouvee)
-	 */
-	public static String processGetInscrit(HttpServletRequest request) {
-		String code = lireId(request, "code");
-		String num = lireId(request, "num");
-		if (code == null || num == null) {
-			return erreurSaisie(request, "Le code de l'UV et le numero de l'eleve sont obligatoires.", PAGE);
-		}
-		InscritWrap w = InscritDao.getInscrit(code, num);
-		if (w.getCodeResponse() == CodeResponse.SUCCES) {
-			request.setAttribute("lInscrit", w.getInscrit());
-			return resultat(request, "Inscription de " + num + " a l'UV " + code + " trouvee.", PAGE);
-		}
-		if (w.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
-			return erreurSaisie(request, "L'eleve " + num + " n'est pas inscrit a l'UV " + code + ".", PAGE);
-		}
-		return erreurTechnique(request, "recherche d'une inscription", w.getCodeResponse());
-	}
-
-	// liste commune aux trois listings
-	private static String liste(HttpServletRequest request, InscritsWrap w, String titre, String vide) {
-		if (w.getCodeResponse() < 0) {
-			return erreurTechnique(request, titre, w.getCodeResponse());
-		}
-		request.setAttribute(MetierSupport.ATTR_TITRE_LISTE, titre);
-		if (w.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
-			request.setAttribute("lesInscrits", new ArrayList<Inscrit>());
-			return resultat(request, vide, PAGE_LISTE);
-		}
-		request.setAttribute("lesInscrits", w.getInscrits());
-		return PAGE_LISTE;
+	public static String processGetAllInscrits(HttpServletRequest request) {
+		return liste(request, InscritDao.rechercherInscrits(request.getParameter("q"), request.getParameter("etat"),
+				request.getParameter("tri"), MetierSupport.decroissant(request)), "Inscriptions");
 	}
 
 	/**
 	 * Liste les inscriptions d'un eleve.
 	 *
 	 * @param request requete (parametre {@code num})
-	 * @return page de liste (attribut {@code lesInscrits})
+	 * @return vue a afficher
 	 */
 	public static String processGetInscritsByEleve(HttpServletRequest request) {
 		String num = lireId(request, "num");
-		if (num == null) {
-			return erreurSaisie(request, "Le numero de l'eleve est obligatoire.", PAGE);
-		}
-		return liste(request, InscritDao.getInscritsByEleve(num), "Inscriptions de l'eleve " + num,
-				"L'eleve " + num + " n'est inscrit a aucune UV.");
+		return num == null ? echec(request, CLE, lien("allinscrits"))
+				: liste(request, InscritDao.getInscritsByEleve(num), "Inscriptions de l'élève " + num);
 	}
 
 	/**
-	 * Liste les inscrits a une UV.
+	 * Liste les inscrits d'une UV.
 	 *
 	 * @param request requete (parametre {@code code})
-	 * @return page de liste (attribut {@code lesInscrits})
+	 * @return vue a afficher
 	 */
 	public static String processGetInscritsByUv(HttpServletRequest request) {
 		String code = lireId(request, "code");
-		if (code == null) {
-			return erreurSaisie(request, "Le code de l'UV est obligatoire.", PAGE);
+		return code == null ? echec(request, CLE, lien("allinscrits"))
+				: liste(request, InscritDao.getInscritsByUv(code), "Inscrits à l'UV " + code);
+	}
+
+	private static String liste(HttpServletRequest request, InscritsWrap w, String titre) {
+		if (w.getCodeResponse() < 0) {
+			return erreurTechnique(request, "liste des inscriptions", w.getCodeResponse());
 		}
-		return liste(request, InscritDao.getInscritsByUv(code), "Inscrits a l'UV " + code,
-				"Aucun eleve inscrit a l'UV " + code + ".");
+		request.setAttribute(MetierSupport.ATTR_TITRE_LISTE, titre);
+		request.setAttribute("lesInscrits", w.getInscrits());
+		return Vues.INSCRITS;
 	}
 
 	/**
-	 * Liste toutes les inscriptions.
+	 * Affiche une inscription et sa note.
+	 *
+	 * @param request requete (parametres {@code code}, {@code num})
+	 * @return vue a afficher
+	 */
+	public static String processGetInscrit(HttpServletRequest request) {
+		return avecInscrit(request, "consultation d'une inscription", i -> Vues.INSCRIT);
+	}
+
+	/**
+	 * Affiche le formulaire d'inscription, avec les listes d'eleves et d'UV.
+	 *
+	 * @param request requete ({@code code} et {@code num} pre-selectionnent les listes)
+	 * @return vue a afficher
+	 */
+	public static String processNewInscrit(HttpServletRequest request) {
+		ElevesWrap eleves = EleveDao.getAllEleves();
+		if (eleves.getCodeResponse() < 0) {
+			return erreurTechnique(request, "nouvelle inscription", eleves.getCodeResponse());
+		}
+		request.setAttribute("lesEleves", eleves.getEleves());
+		request.setAttribute("lesUvs", UvDao.getAllUvs().getUvs());
+		return Vues.INSCRIT_FORM;
+	}
+
+	/**
+	 * Inscrit un eleve a une UV.
 	 *
 	 * @param request requete
-	 * @return page de liste (attribut {@code lesInscrits})
+	 * @return redirection vers la fiche de l'UV, ou vers le formulaire en cas d'erreur
 	 */
-	public static String processGetAllInscrits(HttpServletRequest request) {
-		return liste(request, InscritDao.getAllInscrits(), "Toutes les inscriptions", "Aucune inscription enregistree.");
+	public static String processAddInscrit(HttpServletRequest request) {
+		String code = lireId(request, "code");
+		String num = lireId(request, "num");
+		if (code == null || num == null) {
+			return echec(request, CLE, lien("newinscrit"));
+		}
+		String formulaire = lien("newinscrit", "code", code, "num", num);
+		String saisie = request.getParameter("note");
+		if (noteIncorrecte(saisie)) {
+			return echec(request, NOTE, formulaire);
+		}
+		int res = InscritDao.setInscrit(new Inscrit(code, num, Validation.parseDecimal(saisie)));
+		switch (res) {
+		case 1:
+			return succes(request, "L'élève " + num + " est inscrit à l'UV " + code + ".",
+					lien("getuvbycode", "code", code));
+		case CodeResponse.DOUBLON:
+			return echec(request, "L'élève " + num + " est déjà inscrit à l'UV " + code + ".", formulaire);
+		case CodeResponse.COMPLET:
+			return echec(request, "L'UV " + code + " est complète.", formulaire);
+		case CodeResponse.CONTRAINTE_FK:
+			return echec(request, "Cette UV ou cet élève n'existe pas.", lien("newinscrit"));
+		default:
+			return erreurTechnique(request, "inscription", res);
+		}
 	}
 
 	/**
-	 * Attribue une note (0 a 20) a une inscription ; une note vide remet l'inscription a "non note".
+	 * Enregistre ou efface la note d'une inscription.
 	 *
 	 * @param request requete (parametres {@code code}, {@code num}, {@code note})
-	 * @return page a afficher
+	 * @return redirection vers l'inscription
 	 */
 	public static String processUpdateNote(HttpServletRequest request) {
 		String code = lireId(request, "code");
 		String num = lireId(request, "num");
 		if (code == null || num == null) {
-			return erreurSaisie(request, "Le code de l'UV et le numero de l'eleve sont obligatoires.", PAGE);
+			return echec(request, CLE, lien("allinscrits"));
 		}
-		Note note = lireNote(request.getParameter("note"));
-		if (!note.valide) {
-			return erreurSaisie(request, MSG_NOTE, PAGE);
+		String fiche = lien("getinscrit", "code", code, "num", num);
+		String saisie = request.getParameter("note");
+		if (noteIncorrecte(saisie)) {
+			return echec(request, NOTE, fiche);
 		}
-		int res = InscritDao.updateNoteInscrit(code, num, note.note);
-		if (res == 1) {
-			request.setAttribute("lInscrit", InscritDao.getInscrit(code, num).getInscrit());
-			return resultat(request, note.note == null
-					? "Note de " + num + " en " + code + " effacee (non note)."
-					: "Note de " + num + " en " + code + " : " + note.note + "/20.", PAGE);
+		Double note = Validation.parseDecimal(saisie);
+		int res = InscritDao.updateNoteInscrit(code, num, note);
+		if (res < 0) {
+			return erreurTechnique(request, "enregistrement d'une note", res);
 		}
 		if (res == 0) {
-			return erreurSaisie(request, "L'eleve " + num + " n'est pas inscrit a l'UV " + code + ".", PAGE);
+			return echec(request, "Cette inscription n'existe pas.", lien("allinscrits"));
 		}
-		return erreurTechnique(request, "attribution d'une note", res);
+		return succes(request, note == null ? "La note a été effacée." : "La note " + note + "/20 est enregistrée.",
+				fiche);
 	}
 
 	/**
-	 * Desinscrit un eleve d'une UV.
+	 * Annule une inscription, apres confirmation.
 	 *
-	 * @param request requete (parametres {@code code}, {@code num})
-	 * @return page a afficher
+	 * @param request requete (parametres {@code code}, {@code num}, {@code confirmer})
+	 * @return page de confirmation ou redirection vers l'UV
 	 */
 	public static String processDeleteInscrit(HttpServletRequest request) {
+		return avecInscrit(request, "annulation d'une inscription", i -> {
+			if (!MetierSupport.confirme(request)) {
+				return MetierSupport.demanderConfirmation(request,
+						"Désinscrire " + i.getNomEleve() + " de l'UV " + i.getCode() + " ?",
+						i.getNote() == null ? List.of() : List.of("Sa note (" + i.getNote() + "/20) sera supprimée."),
+						"deleteinscrit", Map.of("code", i.getCode(), "num", i.getNum()),
+						lien("getinscrit", "code", i.getCode(), "num", i.getNum()));
+			}
+			int res = InscritDao.deleteInscrit(i.getCode(), i.getNum());
+			return res < 0 ? erreurTechnique(request, "annulation d'une inscription", res)
+					: succes(request, i.getNomEleve() + " n'est plus inscrit à l'UV " + i.getCode() + ".",
+							lien("getuvbycode", "code", i.getCode()));
+		});
+	}
+
+	private static boolean noteIncorrecte(String saisie) {
+		if (Validation.estVide(saisie)) {
+			return false;
+		}
+		Double note = Validation.parseDecimal(saisie);
+		return note == null || !Validation.noteValide(note);
+	}
+
+	private static String avecInscrit(HttpServletRequest request, String operation, Function<Inscrit, String> suite) {
 		String code = lireId(request, "code");
 		String num = lireId(request, "num");
 		if (code == null || num == null) {
-			return erreurSaisie(request, "Le code de l'UV et le numero de l'eleve sont obligatoires.", PAGE);
+			return echec(request, CLE, lien("allinscrits"));
 		}
-		int res = InscritDao.deleteInscrit(code, num);
-		if (res == 1) {
-			return resultat(request, "Eleve " + num + " desinscrit de l'UV " + code + ".", PAGE);
+		InscritWrap w = InscritDao.getInscrit(code, num);
+		if (w.getCodeResponse() < 0) {
+			return erreurTechnique(request, operation, w.getCodeResponse());
 		}
-		if (res == 0) {
-			return erreurSaisie(request, "L'eleve " + num + " n'est pas inscrit a l'UV " + code + ".", PAGE);
+		if (w.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
+			return echec(request, "L'élève " + num + " n'est pas inscrit à l'UV " + code + ".", lien("allinscrits"));
 		}
-		return erreurTechnique(request, "desinscription", res);
+		request.setAttribute("lInscrit", w.getInscrit());
+		return suite.apply(w.getInscrit());
 	}
 }

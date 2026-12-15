@@ -25,6 +25,16 @@ public final class Validation {
 	/** Longueur maximale des identifiants (num, cote, code : VARCHAR(100)). */
 	public static final int LONGUEUR_ID_MAX = 100;
 
+	/** Nombre maximal de places dans une chambre. */
+	public static final int CAPACITE_CHAMBRE_MAX = 20;
+	/** Nombre maximal de places dans une UV. */
+	public static final int CAPACITE_UV_MAX = 500;
+	/** Nombre maximal de credits d'une UV. */
+	public static final int CREDITS_MAX = 60;
+	/** Regle des mots de passe, affichee a l'utilisateur. */
+	public static final String REGLE_MOT_DE_PASSE = "Le mot de passe doit contenir au moins 8 caractères,"
+			+ " dont une lettre et un chiffre.";
+
 	private Validation() {
 	}
 
@@ -152,5 +162,38 @@ public final class Validation {
 	 */
 	public static boolean numeroChambreValide(int no) {
 		return no > 0;
+	}
+
+	/**
+	 * Verifie qu'un entier est dans un intervalle.
+	 *
+	 * @param valeur valeur saisie
+	 * @param min    borne incluse
+	 * @param max    borne incluse
+	 * @return {@code true} si {@code min <= valeur <= max}
+	 */
+	public static boolean entre(int valeur, int min, int max) {
+		return valeur >= min && valeur <= max;
+	}
+
+	/**
+	 * Verifie un identifiant de connexion.
+	 *
+	 * @param login identifiant saisi (peut etre {@code null})
+	 * @return {@code true} s'il contient 3 a 50 lettres, chiffres, points, tirets ou soulignes
+	 */
+	public static boolean loginValide(String login) {
+		return login != null && login.matches("[A-Za-z0-9._-]{3,50}");
+	}
+
+	/**
+	 * Verifie la solidite minimale d'un mot de passe.
+	 *
+	 * @param motDePasse mot de passe saisi (peut etre {@code null})
+	 * @return {@code true} s'il a 8 a 200 caracteres, dont une lettre et un chiffre
+	 */
+	public static boolean motDePasseValide(String motDePasse) {
+		return motDePasse != null && motDePasse.length() >= 8 && motDePasse.length() <= 200
+				&& motDePasse.chars().anyMatch(Character::isLetter) && motDePasse.chars().anyMatch(Character::isDigit);
 	}
 }

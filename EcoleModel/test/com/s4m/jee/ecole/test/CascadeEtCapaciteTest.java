@@ -13,6 +13,7 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.s4m.jee.ecole.beans.Chambre;
@@ -28,6 +29,7 @@ import com.s4m.jee.ecole.dao.UvDao;
 import com.s4m.jee.ecole.wrappers.CodeResponse;
 
 /** Cascade des mises a jour, capacite des chambres et acces simultanes (base requise). */
+@Tag("base")
 @DisplayName("Cascade, capacite et concurrence")
 class CascadeEtCapaciteTest {
 

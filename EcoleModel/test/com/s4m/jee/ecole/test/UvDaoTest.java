@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.s4m.jee.ecole.beans.Eleve;
@@ -23,6 +24,7 @@ import com.s4m.jee.ecole.wrappers.UvsWrap;
 /**
  * Tests unitaires JUnit 5 de {@link UvDao} (base MAMP {@code ecole} requise).
  */
+@Tag("base")
 @DisplayName("UvDao")
 class UvDaoTest {
 

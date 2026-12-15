@@ -1,235 +1,246 @@
 package com.s4m.jee.ecole.inter.metier;
 
-import static com.s4m.jee.ecole.inter.metier.MetierSupport.confirmation;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.echec;
 import static com.s4m.jee.ecole.inter.metier.MetierSupport.erreurSaisie;
 import static com.s4m.jee.ecole.inter.metier.MetierSupport.erreurTechnique;
-import static com.s4m.jee.ecole.inter.metier.MetierSupport.resultat;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.lien;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.lireId;
+import static com.s4m.jee.ecole.inter.metier.MetierSupport.succes;
 
-import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 import javax.servlet.http.HttpServletRequest;
 
 import com.s4m.jee.ecole.beans.Livre;
 import com.s4m.jee.ecole.dao.EleveDao;
+import com.s4m.jee.ecole.dao.EmpruntDao;
 import com.s4m.jee.ecole.dao.LivreDao;
 import com.s4m.jee.ecole.wrappers.CodeResponse;
-import com.s4m.jee.ecole.wrappers.EleveWrap;
 import com.s4m.jee.ecole.wrappers.LivreWrap;
 import com.s4m.jee.ecole.wrappers.LivresWrap;
 
 /**
- * Traitements metier des livres (ajout, recherche, emprunt, retour, suppression).
+ * Traitements metier des livres et de leurs emprunts.
  *
- * <p>Parametres de formulaire : {@code cote}, {@code titre}, {@code num} (emprunteur).
- * Attributs poses : {@code leLivre}, {@code lesLivres} et les messages de {@link MetierSupport}.</p>
+ * <p>Parametres : {@code cote}, {@code titre} ; {@code ancien} en modification ; {@code num}
+ * (emprunteur) pour un emprunt.</p>
  */
 public class LivreMetier {
 
-	/** Page de gestion (formulaires + resultat). */
-	public static final String PAGE = "/livre.jsp";
-	/** Page de liste. */
-	public static final String PAGE_LISTE = "/livres.jsp";
 	/** Longueur maximale d'un titre (VARCHAR(100)). */
 	public static final int TITRE_MAX = 100;
+	private static final String OBLIGATOIRE = "La cote est obligatoire (100 caractères maximum).";
 
 	private LivreMetier() {
 	}
 
-	// lecture de la cote (null si invalide)
-	private static String lireCote(HttpServletRequest request) {
-		String cote = request.getParameter("cote");
-		return Validation.identifiantValide(cote) ? cote.trim() : null;
+	/**
+	 * Liste les livres, avec recherche, filtre {@code etat} et tri.
+	 *
+	 * @param request requete
+	 * @return vue a afficher
+	 */
+	public static String processGetAllLivres(HttpServletRequest request) {
+		return liste(request, request.getParameter("etat"));
 	}
 
-	// recherche du livre : pose un message et retourne null si absent ou en erreur
-	private static Livre chercher(HttpServletRequest request, String cote, String operation, String[] page) {
-		LivreWrap w = LivreDao.getLivreByCote(cote);
-		if (w.getCodeResponse() == CodeResponse.SUCCES) {
-			return w.getLivre();
+	/**
+	 * Liste les livres disponibles.
+	 *
+	 * @param request requete
+	 * @return vue a afficher
+	 */
+	public static String processGetLivresDisponibles(HttpServletRequest request) {
+		return liste(request, "disponible");
+	}
+
+	private static String liste(HttpServletRequest request, String etat) {
+		LivresWrap w = LivreDao.rechercherLivres(request.getParameter("q"), etat, request.getParameter("tri"),
+				MetierSupport.decroissant(request));
+		if (w.getCodeResponse() < 0) {
+			return erreurTechnique(request, "liste des livres", w.getCodeResponse());
 		}
-		page[0] = w.getCodeResponse() == CodeResponse.AUCUN_RESULTAT
-				? erreurSaisie(request, "Le livre " + cote + " est introuvable.", PAGE)
-				: erreurTechnique(request, operation, w.getCodeResponse());
-		return null;
+		request.setAttribute("etat", etat);
+		request.setAttribute("lesLivres", w.getLivres());
+		return Vues.LIVRES;
+	}
+
+	/**
+	 * Affiche la fiche d'un livre et l'historique de ses emprunts.
+	 *
+	 * @param request requete (parametre {@code cote})
+	 * @return vue a afficher
+	 */
+	public static String processGetLivreByCote(HttpServletRequest request) {
+		return avecLivre(request, "consultation d'un livre", l -> {
+			request.setAttribute("historique", EmpruntDao.getEmpruntsByLivre(l.getCote()).getValeur());
+			request.setAttribute("lesEleves", EleveDao.getAllEleves().getEleves());
+			return Vues.LIVRE;
+		});
+	}
+
+	/**
+	 * Affiche le formulaire d'ajout.
+	 *
+	 * @param request requete
+	 * @return vue a afficher
+	 */
+	public static String processNewLivre(HttpServletRequest request) {
+		return Vues.LIVRE_FORM;
+	}
+
+	/**
+	 * Affiche le formulaire de modification pre-rempli.
+	 *
+	 * @param request requete (parametre {@code cote})
+	 * @return vue a afficher
+	 */
+	public static String processEditLivre(HttpServletRequest request) {
+		return avecLivre(request, "modification d'un livre", l -> Vues.LIVRE_FORM);
 	}
 
 	/**
 	 * Ajoute un livre disponible.
 	 *
-	 * @param request requete (parametres {@code cote}, {@code titre})
-	 * @return page a afficher
+	 * @param request requete
+	 * @return redirection vers sa fiche, ou formulaire en cas d'erreur
 	 */
 	public static String processAddLivre(HttpServletRequest request) {
-		String cote = lireCote(request);
-		if (cote == null) {
-			return erreurSaisie(request, "La cote est obligatoire (100 caracteres maximum).", PAGE);
-		}
-		String titre = Validation.nettoyer(request.getParameter("titre"));
-		if (titre == null) {
-			return erreurSaisie(request, "Le titre est obligatoire.", PAGE);
-		}
-		if (!Validation.longueurValide(titre, TITRE_MAX)) {
-			return erreurSaisie(request, "Le titre ne doit pas depasser " + TITRE_MAX + " caracteres.", PAGE);
-		}
-		int code = LivreDao.setLivre(new Livre(cote, null, titre, null));
-		if (code == 1) {
-			return confirmation(request, "Livre " + cote + " \"" + titre + "\" ajoute.", PAGE);
-		}
-		if (code == CodeResponse.DOUBLON) {
-			return erreurSaisie(request, "Un livre de cote " + cote + " existe deja.", PAGE);
-		}
-		return erreurTechnique(request, "ajout d'un livre", code);
+		Livre l = lire(request);
+		return l == null ? Vues.LIVRE_FORM : conclure(request, LivreDao.setLivre(l), l, "ajouté");
 	}
 
 	/**
-	 * Recherche un livre par sa cote.
-	 *
-	 * @param request requete (parametre {@code cote})
-	 * @return page a afficher (attribut {@code leLivre} si trouve)
-	 */
-	public static String processGetLivreByCote(HttpServletRequest request) {
-		String cote = lireCote(request);
-		if (cote == null) {
-			return erreurSaisie(request, "La cote est obligatoire.", PAGE);
-		}
-		String[] page = new String[1];
-		Livre livre = chercher(request, cote, "recherche d'un livre", page);
-		if (livre == null) {
-			return page[0];
-		}
-		request.setAttribute("leLivre", livre);
-		return resultat(request, "Livre " + cote + " trouve.", PAGE);
-	}
-
-	// liste commune aux deux listings
-	private static String liste(HttpServletRequest request, LivresWrap w, String titre, String vide) {
-		if (w.getCodeResponse() < 0) {
-			return erreurTechnique(request, titre, w.getCodeResponse());
-		}
-		request.setAttribute(MetierSupport.ATTR_TITRE_LISTE, titre);
-		if (w.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
-			request.setAttribute("lesLivres", new ArrayList<Livre>());
-			return resultat(request, vide, PAGE_LISTE);
-		}
-		request.setAttribute("lesLivres", w.getLivres());
-		return PAGE_LISTE;
-	}
-
-	/**
-	 * Liste tous les livres.
+	 * Modifie un livre ; une nouvelle cote est repercutee sur l'historique.
 	 *
 	 * @param request requete
-	 * @return page de liste (attribut {@code lesLivres})
+	 * @return redirection vers sa fiche, ou formulaire en cas d'erreur
 	 */
-	public static String processGetAllLivres(HttpServletRequest request) {
-		return liste(request, LivreDao.getAllLivres(), "Tous les livres", "Aucun livre enregistre.");
+	public static String processUpdateLivre(HttpServletRequest request) {
+		String ancien = lireId(request, "ancien");
+		if (ancien == null) {
+			return echec(request, OBLIGATOIRE, lien("alllivres"));
+		}
+		Livre l = lire(request);
+		return l == null ? Vues.LIVRE_FORM : conclure(request, LivreDao.updateLivre(ancien, l), l, "modifié");
 	}
 
 	/**
-	 * Liste les livres disponibles (non empruntes).
-	 *
-	 * @param request requete
-	 * @return page de liste (attribut {@code lesLivres})
-	 */
-	public static String processGetLivresDisponibles(HttpServletRequest request) {
-		return liste(request, LivreDao.getLivresDisponibles(), "Livres disponibles", "Aucun livre disponible.");
-	}
-
-	/**
-	 * Enregistre l'emprunt d'un livre disponible par un eleve existant (date du jour).
+	 * Prete un livre disponible a un eleve.
 	 *
 	 * @param request requete (parametres {@code cote}, {@code num})
-	 * @return page a afficher
+	 * @return redirection vers la fiche du livre
 	 */
 	public static String processEmprunterLivre(HttpServletRequest request) {
-		String cote = lireCote(request);
+		String cote = lireId(request, "cote");
+		String num = lireId(request, "num");
 		if (cote == null) {
-			return erreurSaisie(request, "La cote est obligatoire.", PAGE);
+			return echec(request, OBLIGATOIRE, lien("alllivres"));
 		}
-		String num = Validation.nettoyer(request.getParameter("num"));
-		if (num == null || !Validation.identifiantValide(num)) {
-			return erreurSaisie(request, "Le numero de l'eleve emprunteur est obligatoire.", PAGE);
+		String fiche = lien("getlivrebycote", "cote", cote);
+		if (num == null) {
+			return echec(request, "Choisissez l'élève emprunteur.", fiche);
 		}
-		String[] page = new String[1];
-		Livre livre = chercher(request, cote, "emprunt d'un livre", page);
-		if (livre == null) {
-			return page[0];
+		int code = LivreDao.emprunter(cote, num);
+		switch (code) {
+		case 1:
+			return succes(request, "Le livre " + cote + " est prêté à l'élève " + num + ".", fiche);
+		case CodeResponse.AUCUN_RESULTAT:
+			return echec(request, "Le livre " + cote + " est introuvable.", lien("alllivres"));
+		case CodeResponse.CONFLIT:
+			return echec(request, "Ce livre est déjà emprunté.", fiche);
+		case CodeResponse.CONTRAINTE_FK:
+			return echec(request, "L'élève " + num + " n'existe pas.", fiche);
+		default:
+			return erreurTechnique(request, "emprunt d'un livre", code);
 		}
-		if (livre.getNum() != null) {
-			return erreurSaisie(request, "Le livre " + cote + " est deja emprunte par " + livre.getNum() + ".", PAGE);
-		}
-		EleveWrap eleve = EleveDao.getEleveByNum(num);
-		if (eleve.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
-			return erreurSaisie(request, "L'eleve " + num + " n'existe pas.", PAGE);
-		}
-		if (eleve.getCodeResponse() < 0) {
-			return erreurTechnique(request, "verification de l'eleve", eleve.getCodeResponse());
-		}
-		int code = LivreDao.updateEmprunteurLivre(cote, num);
-		if (code == 1) {
-			request.setAttribute("leLivre", LivreDao.getLivreByCote(cote).getLivre());
-			return resultat(request, "Livre " + cote + " emprunte par " + eleve.getEleve().getNom() + ".", PAGE);
-		}
-		if (code == CodeResponse.CONTRAINTE_FK) {
-			return erreurSaisie(request, "L'eleve " + num + " n'existe pas.", PAGE);
-		}
-		return erreurTechnique(request, "emprunt d'un livre", code);
 	}
 
 	/**
-	 * Enregistre le retour d'un livre (emprunteur et date remis a {@code null}).
+	 * Enregistre le retour d'un livre.
 	 *
 	 * @param request requete (parametre {@code cote})
-	 * @return page a afficher
+	 * @return redirection vers la fiche du livre
 	 */
 	public static String processRendreLivre(HttpServletRequest request) {
-		String cote = lireCote(request);
-		if (cote == null) {
-			return erreurSaisie(request, "La cote est obligatoire.", PAGE);
-		}
-		String[] page = new String[1];
-		Livre livre = chercher(request, cote, "retour d'un livre", page);
-		if (livre == null) {
-			return page[0];
-		}
-		if (livre.getNum() == null) {
-			return erreurSaisie(request, "Le livre " + cote + " n'est pas emprunte.", PAGE);
-		}
-		int code = LivreDao.updateEmprunteurLivre(cote, null);
-		if (code == 1) {
-			request.setAttribute("leLivre", LivreDao.getLivreByCote(cote).getLivre());
-			return resultat(request, "Livre " + cote + " rendu par " + livre.getNum() + ".", PAGE);
-		}
-		return erreurTechnique(request, "retour d'un livre", code);
+		return avecLivre(request, "retour d'un livre", l -> {
+			String fiche = lien("getlivrebycote", "cote", l.getCote());
+			if (l.getNum() == null) {
+				return echec(request, "Ce livre n'est pas emprunté.", fiche);
+			}
+			int code = LivreDao.rendre(l.getCote());
+			return code < 0 ? erreurTechnique(request, "retour d'un livre", code)
+					: succes(request, "Le retour du livre " + l.getCote() + " est enregistré.", fiche);
+		});
 	}
 
 	/**
-	 * Supprime un livre (refuse s'il est en cours d'emprunt).
+	 * Supprime un livre, apres confirmation. Refuse si le livre est emprunte.
 	 *
-	 * @param request requete (parametre {@code cote})
-	 * @return page a afficher
+	 * @param request requete (parametres {@code cote}, {@code confirmer})
+	 * @return page de confirmation ou redirection
 	 */
 	public static String processDeleteLivre(HttpServletRequest request) {
-		String cote = lireCote(request);
+		return avecLivre(request, "suppression d'un livre", l -> {
+			String fiche = lien("getlivrebycote", "cote", l.getCote());
+			if (l.getNum() != null) {
+				return echec(request, "Ce livre est emprunté par " + l.getNum() + " : enregistrez d'abord son retour.",
+						fiche);
+			}
+			if (!MetierSupport.confirme(request)) {
+				return MetierSupport.demanderConfirmation(request, "Supprimer le livre « " + l.getTitre() + " » ?",
+						List.of("L'historique de ses emprunts sera aussi supprimé."), "deletelivrebycote",
+						Map.of("cote", l.getCote()), fiche);
+			}
+			int code = LivreDao.deleteLivreByCote(l.getCote());
+			return code < 0 ? erreurTechnique(request, "suppression d'un livre", code)
+					: succes(request, "Le livre « " + l.getTitre() + " » a été supprimé.", lien("alllivres"));
+		});
+	}
+
+	private static Livre lire(HttpServletRequest request) {
+		String cote = lireId(request, "cote");
+		String titre = Validation.nettoyer(request.getParameter("titre"));
 		if (cote == null) {
-			return erreurSaisie(request, "La cote est obligatoire.", PAGE);
+			erreurSaisie(request, OBLIGATOIRE, Vues.LIVRE_FORM);
+			return null;
 		}
-		String[] page = new String[1];
-		Livre livre = chercher(request, cote, "suppression d'un livre", page);
-		if (livre == null) {
-			return page[0];
+		if (titre == null || !Validation.longueurValide(titre, TITRE_MAX)) {
+			erreurSaisie(request, "Le titre est obligatoire (" + TITRE_MAX + " caractères maximum).", Vues.LIVRE_FORM);
+			return null;
 		}
-		if (livre.getNum() != null) {
-			return erreurSaisie(request, "Le livre " + cote + " est emprunte par " + livre.getNum()
-					+ " : enregistrez son retour avant de le supprimer.", PAGE);
+		return new Livre(cote, null, titre, null);
+	}
+
+	private static String conclure(HttpServletRequest request, int code, Livre l, String fait) {
+		switch (code) {
+		case 1:
+			return succes(request, "Le livre « " + l.getTitre() + " » a été " + fait + ".",
+					lien("getlivrebycote", "cote", l.getCote()));
+		case CodeResponse.AUCUN_RESULTAT:
+			return echec(request, "Ce livre n'existe plus.", lien("alllivres"));
+		case CodeResponse.DOUBLON:
+			return erreurSaisie(request, "La cote " + l.getCote() + " est déjà utilisée.", Vues.LIVRE_FORM);
+		default:
+			return erreurTechnique(request, "enregistrement d'un livre", code);
 		}
-		int code = LivreDao.deleteLivreByCote(cote);
-		if (code == 1) {
-			return resultat(request, "Livre " + cote + " supprime.", PAGE);
+	}
+
+	private static String avecLivre(HttpServletRequest request, String operation, Function<Livre, String> suite) {
+		String cote = lireId(request, "cote");
+		if (cote == null) {
+			return echec(request, OBLIGATOIRE, lien("alllivres"));
 		}
-		if (code == 0) {
-			return erreurSaisie(request, "Le livre " + cote + " est introuvable.", PAGE);
+		LivreWrap w = LivreDao.getLivreByCote(cote);
+		if (w.getCodeResponse() < 0) {
+			return erreurTechnique(request, operation, w.getCodeResponse());
 		}
-		return erreurTechnique(request, "suppression d'un livre", code);
+		if (w.getCodeResponse() == CodeResponse.AUCUN_RESULTAT) {
+			return echec(request, "Le livre " + cote + " est introuvable.", lien("alllivres"));
+		}
+		request.setAttribute("leLivre", w.getLivre());
+		return suite.apply(w.getLivre());
 	}
 }

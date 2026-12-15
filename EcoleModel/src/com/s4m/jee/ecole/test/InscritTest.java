@@ -10,7 +10,12 @@ import com.s4m.jee.ecole.wrappers.CodeResponse;
 import com.s4m.jee.ecole.wrappers.InscritWrap;
 import com.s4m.jee.ecole.wrappers.InscritsWrap;
 
+/** Essai en console de InscritDao : affiche SUCCÈS ou ÉCHEC pour chaque opération. */
 public class InscritTest {
+
+    private InscritTest() {
+    }
+
 
 	// affichage du résultat
 	private static String ok(boolean b) {
