@@ -25,6 +25,8 @@ package com.s4m.jee.ecole.wrappers;
  *   <tr><td>-3</td><td>{@link #DOUBLON}</td><td>cle primaire deja existante (MySQL 1062)</td></tr>
  *   <tr><td>-4</td><td>{@link #CONTRAINTE_FK}</td><td>violation de cle etrangere (MySQL 1451 / 1452)</td></tr>
  *   <tr><td>-5</td><td>{@link #ERREUR_TECHNIQUE}</td><td>erreur Java inattendue</td></tr>
+ *   <tr><td>-6</td><td>{@link #COMPLET}</td><td>plus de place (chambre ou UV)</td></tr>
+ *   <tr><td>-7</td><td>{@link #CONFLIT}</td><td>livre deja emprunte ou eleve deja loge</td></tr>
  * </table>
  *
  * @author Ecole
@@ -40,7 +42,7 @@ public final class CodeResponse {
 	/** Erreur SQL generique (requete invalide, valeur hors limites, ...). */
 	public static final int ERREUR_SQL = -1;
 
-	/** Connexion impossible au serveur MySQL (MAMP arrete, pilote JDBC absent, ...). */
+	/** Connexion impossible au serveur MySQL (serveur arrete, pilote JDBC absent, ...). */
 	public static final int ERREUR_CONNEXION = -2;
 
 	/** Insertion ou mise a jour refusee : la cle primaire existe deja (code MySQL 1062). */
@@ -54,6 +56,12 @@ public final class CodeResponse {
 
 	/** Erreur technique Java inattendue (autre exception que {@link java.sql.SQLException}). */
 	public static final int ERREUR_TECHNIQUE = -5;
+
+	/** Regle de gestion : la capacite de la chambre ou de l'UV est atteinte. */
+	public static final int COMPLET = -6;
+
+	/** Regle de gestion : le livre est deja emprunte, ou l'eleve loge deja dans une autre chambre. */
+	public static final int CONFLIT = -7;
 
 	/** Classe de constantes : non instanciable. */
 	private CodeResponse() {

@@ -14,6 +14,11 @@ public class Chambre {
 	/** Prix de location de la chambre. */
 	private double prix;
 
+	/** Nombre de places. */
+	private int capacite = 1;
+	/** Nombre d'eleves loges (calcule a la lecture). */
+	private int occupants;
+
 	/** Construit une chambre vide. */
 	public Chambre() {
 	}
@@ -83,6 +88,64 @@ public class Chambre {
 	 */
 	public void setPrix(double prix) {
 		this.prix = prix;
+	}
+
+	/**
+	 * Construit une chambre avec sa capacite.
+	 *
+	 * @param no       numero de la chambre
+	 * @param num      numero de l'eleve referent ({@code null} si aucun)
+	 * @param prix     prix de location
+	 * @param capacite nombre de places
+	 */
+	public Chambre(int no, String num, double prix, int capacite) {
+		this(no, num, prix);
+		this.capacite = capacite;
+	}
+
+	/**
+	 * Retourne le nombre de places.
+	 *
+	 * @return le nombre de places
+	 */
+	public int getCapacite() {
+		return capacite;
+	}
+
+	/**
+	 * Modifie le nombre de places.
+	 *
+	 * @param capacite nouvelle valeur
+	 */
+	public void setCapacite(int capacite) {
+		this.capacite = capacite;
+	}
+
+	/**
+	 * Retourne le nombre d'eleves loges.
+	 *
+	 * @return le nombre d'eleves loges
+	 */
+	public int getOccupants() {
+		return occupants;
+	}
+
+	/**
+	 * Modifie le nombre d'eleves loges.
+	 *
+	 * @param occupants nouvelle valeur
+	 */
+	public void setOccupants(int occupants) {
+		this.occupants = occupants;
+	}
+
+	/**
+	 * Indique s'il ne reste aucune place.
+	 *
+	 * @return {@code true} si la chambre est pleine
+	 */
+	public boolean isComplete() {
+		return occupants >= capacite;
 	}
 
 	/**

@@ -13,6 +13,15 @@ public class Uv {
 	/** Nom du coordinateur, {@code null} si aucun. */
 	private String coord;
 
+	/** Intitule, {@code null} si non renseigne. */
+	private String intitule;
+	/** Nombre de credits. */
+	private int credits;
+	/** Nombre maximal d'inscrits. */
+	private int capacite = 30;
+	/** Nombre d'inscrits (calcule a la lecture). */
+	private int inscrits;
+
 	/** Construit une UV vide. */
 	public Uv() {
 	}
@@ -82,6 +91,104 @@ public class Uv {
 	 */
 	public void setCoord(String coord) {
 		this.coord = coord;
+	}
+
+	/**
+	 * Construit une UV avec toutes ses informations.
+	 *
+	 * @param code     code de l'UV
+	 * @param nbh      nombre d'heures de cours
+	 * @param coord    coordinateur ({@code null} si aucun)
+	 * @param intitule intitule ({@code null} si non renseigne)
+	 * @param credits  nombre de credits
+	 * @param capacite nombre maximal d'inscrits
+	 */
+	public Uv(String code, int nbh, String coord, String intitule, int credits, int capacite) {
+		this(code, nbh, coord);
+		this.intitule = intitule;
+		this.credits = credits;
+		this.capacite = capacite;
+	}
+
+	/**
+	 * Retourne l'intitule.
+	 *
+	 * @return l'intitule
+	 */
+	public String getIntitule() {
+		return intitule;
+	}
+
+	/**
+	 * Modifie l'intitule.
+	 *
+	 * @param intitule nouvelle valeur
+	 */
+	public void setIntitule(String intitule) {
+		this.intitule = intitule;
+	}
+
+	/**
+	 * Retourne le nombre de credits.
+	 *
+	 * @return le nombre de credits
+	 */
+	public int getCredits() {
+		return credits;
+	}
+
+	/**
+	 * Modifie le nombre de credits.
+	 *
+	 * @param credits nouvelle valeur
+	 */
+	public void setCredits(int credits) {
+		this.credits = credits;
+	}
+
+	/**
+	 * Retourne le nombre maximal d'inscrits.
+	 *
+	 * @return le nombre maximal d'inscrits
+	 */
+	public int getCapacite() {
+		return capacite;
+	}
+
+	/**
+	 * Modifie le nombre maximal d'inscrits.
+	 *
+	 * @param capacite nouvelle valeur
+	 */
+	public void setCapacite(int capacite) {
+		this.capacite = capacite;
+	}
+
+	/**
+	 * Retourne le nombre d'inscrits.
+	 *
+	 * @return le nombre d'inscrits
+	 */
+	public int getInscrits() {
+		return inscrits;
+	}
+
+	/**
+	 * Modifie le nombre d'inscrits.
+	 *
+	 * @param inscrits nouvelle valeur
+	 */
+	public void setInscrits(int inscrits) {
+		this.inscrits = inscrits;
+	}
+
+	/**
+	 * Indique s'il ne reste aucune place.
+	 *
+	 * @return {@code true} si l'UV est pleine
+	 */
+	public boolean isComplete() {
+		return inscrits >= capacite;
 	}
 
 	/**
