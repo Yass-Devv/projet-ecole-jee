@@ -1,0 +1,9 @@
+**
+!pom.xml
+!EcoleModel/pom.xml
+!EcoleModel/src
+!EcoleModel/test
+!EcoleInterface/pom.xml
+!EcoleInterface/src
+!EcoleInterface/test
+!EcoleInterface/WebContent
