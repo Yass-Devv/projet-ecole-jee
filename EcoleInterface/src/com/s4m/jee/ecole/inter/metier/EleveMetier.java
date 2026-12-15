@@ -7,9 +7,6 @@ import javax.servlet.http.HttpServletRequest;
 
 import com.s4m.jee.ecole.beans.Eleve;
 import com.s4m.jee.ecole.dao.EleveDao;
-import com.s4m.jee.ecole.utils.ActionCode;
-import com.s4m.jee.ecole.wrappers.EleveLstWrap;
-import com.s4m.jee.ecole.wrappers.EleveWrap;
 
 
 public class EleveMetier {
@@ -20,9 +17,9 @@ public class EleveMetier {
 		String addornot = "not added";
 		String num = request.getParameter("numelev"); // a partir de chaque formulaire HTML/XHTML/JSTL/JSP
 
-		EleveWrap elevToFind = EleveDao.getEleveByNum(num);
+		Eleve elevToFind = EleveDao.getEleveByNum(num);
 
-		if (elevToFind.getCodeaction() == ActionCode.EMPTY_RESULT) {
+		if (elevToFind != null) {
 			String nom = request.getParameter("nomelev"); // a partir de chaque formulaire HTML/XHTML/JSTL/JSP
 			int age = Integer.parseInt(request.getParameter("agelev")); // a partir de chaque formulaire
 																		// HTML/XHTML/JSTL/JSP
@@ -47,9 +44,9 @@ public class EleveMetier {
 		String pagejsp = "/WEB-INF/error.jsp";
 		String numelev = request.getParameter("numelev");
 		String foundornot = "L'eleve ("+ numelev + ")not found";
-		EleveWrap erecup = EleveDao.getEleveByNum(numelev);
-		if (erecup.getCodeaction() != ActionCode.EMPTY_RESULT && erecup.getElv().getNum().equals(numelev)) {
-			foundornot = "L'eleve ("+ erecup.getElv().getNum() + "," +  erecup.getElv().getNom() +") is found";
+		Eleve erecup = EleveDao.getEleveByNum(numelev);
+		if (erecup != null) {
+			foundornot = "L'eleve ("+ erecup.getNum() + "," +  erecup.getNom() +") is found";
 		}
 		request.setAttribute("txtresult", foundornot);
 		pagejsp = "/foundornot.jsp";
@@ -63,10 +60,10 @@ public class EleveMetier {
 
 	public static String processGetAllEleves(HttpServletRequest request) {
 		String pagejsp = "/WEB-INF/error.jsp";
-		EleveLstWrap allelevswrp ;
-			allelevswrp = EleveDao.getAllEleves();
-			if(allelevswrp.getCodeaction() != ActionCode.EMPTY_RESULT) {
-				request.setAttribute("allelevs", allelevswrp.getLstelv());
+		ArrayList<Eleve> allelev ;
+		allelev = EleveDao.getAllEleves();
+			if(allelev !=null) {
+				request.setAttribute("allelevs", allelev);
 			}
 			else {
 				request.setAttribute("allelevs", null);
